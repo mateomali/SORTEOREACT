@@ -108,8 +108,9 @@ async function generate(players, n, avoid = []) {
     enduranceGap: 10, enduranceVariance: 50, diff: 10};
     globalThis.paceBad = {...paceBad, enduranceTierGaps: [0, 0], fastCountSpread: 0,
     enduranceGap: 0, enduranceVariance: 0, diff: 0};`);
-  assert.equal(run('isBetterDraw(paceGood,paceBad)'), true, 'Pace breaks a tie in the shared first-priority indicator');
-  assert.equal(run('isBetterDraw(paceBad,paceGood)'), false, 'Other improvements cannot undo pace balance');
+  assert.equal(run('isBetterDraw(paceGood,paceBad)'), false, 'Ten points of difference exceed the football margin');
+  assert.equal(run('isBetterDraw(paceBad,paceGood)'), true, 'A feasible margin takes priority over pace');
+  assert.equal(run('isBetterDraw({...paceGood,diff:0.8},paceBad)'), true, 'Pace still takes priority within the agreed margin');
   for (const slowTotal of [8, 9, 10]) {
     const players = run(`roster(3).map((p,i)=>({...p,
       ritmo_stat: i >= 3 && i < 3 + ${slowTotal} ? 2 : 5,
@@ -138,8 +139,8 @@ async function generate(players, n, avoid = []) {
   const before = run('scoreTeams(baseline.previousTeamsByIndex.map(indices=>indices.map(index=>comparisonPlayers[index])),{}, {})');
   const after = await generate(comparisonPlayers,2);
   assert.ok(after.result.evaluation.paceExcess <= before.paceExcess, 'Preserve or improve pace balance against the previous draw');
-  assert.ok(after.result.evaluation.paceExcess < before.paceExcess || after.result.evaluation.diff <= before.diff + 1e-6,
-    'Total-gap improvement is subordinate to distributing slow players');
+  assert.ok(after.result.evaluation.paceExcess < before.paceExcess || after.result.evaluation.diff <= Math.max(1, before.diff) + 1e-6,
+    'Allow the agreed margin while preserving pace balance');
   report.push({scenario:'Previous algorithm vs new algorithm; unequal keepers',
     before:{gaps:baseline.previousGaps,totalAverageGap:before.totalBalance},
     after:{gaps:Object.fromEntries(Object.entries(after.result.evaluation.lineBalance.details).map(([k,v])=>[k,v.gap])),totalAverageGap:after.result.evaluation.totalBalance},ms:after.ms});

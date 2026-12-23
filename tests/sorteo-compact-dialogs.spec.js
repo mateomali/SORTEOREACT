@@ -92,7 +92,7 @@ for (const invitationMode of [false,true]) test(`compact dialogs and equal pitch
     await keeperEditor.locator('label').filter({has:page.getByText(keeperName,{exact:true})}).locator('input[type=checkbox]').check();
     await expect(savePreparation).toHaveCount(0);
     await keeperEditor.getByRole('button',{name:'Cerrar',exact:true}).click();
-    const automatic=page.getByRole('checkbox',{name:'Equilibrio automático desde 0,0',exact:true});
+    const automatic=page.getByRole('checkbox',{name:'Equilibrio futbolístico automático',exact:true});
     await expect(page.getByLabel('Equilibrio objetivo',{exact:true})).toHaveCount(0);
     await automatic.uncheck();
     await expect(page.getByLabel('Equilibrio objetivo',{exact:true})).toBeEnabled();

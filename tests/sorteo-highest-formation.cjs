@@ -8,6 +8,7 @@ rating.configure(JSON.parse(fs.readFileSync('assets/player-rating-policy.json', 
 const context = vm.createContext({ console, performance, GoodfellasRating: rating });
 const source = fs.readFileSync('src/pages/SorteoLegacyPageIsland.jsx', 'utf8');
 const helpers = source.slice(0, source.indexOf('function iconPath(')).replace(/^import .*;\r?\n/gm, '')
+  .replace(/^export /gm, '')
   .replace(/function TeamRadar\([\s\S]*?(?=const LINE_STRENGTH_BALANCE_WEIGHTS)/, '');
 vm.runInContext(helpers, context);
 const run = code => vm.runInContext(code, context);

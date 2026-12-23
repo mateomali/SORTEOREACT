@@ -15,3 +15,5 @@ charset = utf-8
 - Do not remove, hide, or disable existing functionality, controls, data, visual indicators, or user-facing elements unless the user explicitly asks for that removal.
 - If a requested design or layout change appears to require removing any existing behavior or UI element, ask for confirmation before making that change.
 - When improving visuals, preserve the current feature set by default and treat removals as separate product decisions.
+
+- In balanced draws, prioritize distributing the strongest players in each natural field line (defense, midfield, attack) across teams, including the top two and ties. Respect mandatory restrictions and the one-point automatic total-strength margin when feasible. Explain any remaining concentration with player names and teams in the analysis.

@@ -98,7 +98,7 @@ assert.equal(context.results.inventsKeeper, false, 'Do not assign a field player
 assert.equal(Object.values(context.results.shortageAssignment).includes('DEL'), false, 'Do not invent a striker when none is available');
 assert.equal(context.results.prefersSmallDiff, true, 'Minimum point difference takes priority over secondary penalties');
 assert.ok(context.results.progress.length >= 40, 'Complete the candidate search instead of stopping at the first acceptable draw');
-assert.equal(context.results.draws[0].evaluatedCandidates, context.results.examined.length);
+assert.ok(context.results.draws[0].evaluatedCandidates > 0 && context.results.draws[0].evaluatedCandidates <= context.results.examined.length, 'Count distinct valid combinations rather than duplicate evaluations');
 context.bestDrawEvaluation = context.results.draws[0].bestEvaluation;
 for (const evaluation of context.results.examined) {
   context.otherEvaluation = evaluation;

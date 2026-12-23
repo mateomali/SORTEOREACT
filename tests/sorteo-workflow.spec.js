@@ -102,7 +102,7 @@ test('prepare, redraw, alternatives, save, reload and continue use the real pers
     await page.locator('#generateTeamsButton').click();
     await expect(page.locator('.team-formation')).toHaveCount(2,{timeout:60000});
     await expect(page.locator('[data-draw-attempts]')).toContainText('6 intentos');
-    await page.getByRole('checkbox',{name:'Equilibrio automático desde 0,0',exact:true}).uncheck();
+    await page.getByRole('checkbox',{name:'Equilibrio futbolístico automático',exact:true}).uncheck();
     await page.getByLabel('Equilibrio objetivo').fill('6');
     page.once('dialog', dialog => dialog.accept());
     await page.locator('#generateTeamsButton').click();

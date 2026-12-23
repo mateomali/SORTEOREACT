@@ -1,209 +1,172 @@
-const { test, expect } = require('@playwright/test');
+﻿const { test, expect } = require('@playwright/test');
 const fs = require('node:fs');
-const path = require('node:path');
-
 const BASE_URL = process.env.BASE_URL || 'http://127.0.0.1:8000';
-const MATCH_URL = `${BASE_URL}/login.php?next=sorteo_legacy_csv.php%3Fmatch_id%3D188`;
+const policy = fs.readFileSync('assets/player-rating-policy.json', 'utf8');
+const portrait = fs.readFileSync('assets/players/default-player-silhouette.png');
+const formations = [
+  ['ARQ', 'DEF', 'DEF', 'DEF', 'DEF', 'DEF', 'LAT', 'MED', 'MED', 'DEL', 'DEL'],
+  ['ARQ', 'DEF', 'DEF', 'DEF', 'MED', 'MED', 'MED', 'MED', 'DEL', 'DEL', 'DEL'],
+  ['ARQ', 'DEF', 'DEF', 'MED', 'MED', 'MED', 'DEL', 'DEL', 'DEL', 'DEL', 'DEL'],
+  ['ARQ', 'DEF', 'DEF', 'DEF', 'DEF', 'MED', 'MED', 'MED', 'DEL', 'DEL', 'DEL'],
+];
 
-test.use({ hasTouch: true });
-
-async function openSorteo(page) {
-  await page.goto(MATCH_URL);
-  await page.locator('#login-admin').evaluate((node) => { node.open = true; });
-  await page.locator('#adminPassword').fill(process.env.GOODFELLAS_ADMIN_PASSWORD || 'Goodfellas2026');
-  await page.getByRole('button', { name: /Entrar como admin|Ingresar/i }).click();
-  await page.locator('#generateTeamsButton').click();
-  await expect(page.locator('[data-teams-scroller]')).toBeVisible({ timeout: 90000 });
+async function openDraw(page, teamCount) {
+  const teams = formations.slice(0, teamCount).map((positions, teamIndex) => positions.map((position, index) => ({
+    id: teamIndex * 11 + index + 1,
+    name: index === 1 ? 'Juan Francisco del Campo González' : `Jugador ${teamIndex * 11 + index + 1}`,
+    positions: index === 2 ? 'MED/DEF' : position,
+    assigned_position: position,
+    rating: index === 1 ? 6 : 3,
+    availability_percent: index === 1 ? 80 : 100,
+    photo_path: index === 1 ? 'uploads/players/export-fixture.png' : '',
+  })));
+  const payload = {
+    players: teams.flat(), initialTeams: teams, numTeams: teamCount, matchId: 42,
+    positionRatingMode: 'penalty', savedGoalkeeperIds: teams.map(team => String(team[0].id)), links: {},
+  };
+  await page.route('**/uploads/players/export-fixture.png', route => route.fulfill({ contentType: 'image/png', body: portrait }));
+  await page.route('**/__export-draw', route => route.fulfill({
+    contentType: 'text/html; charset=utf-8',
+    body: `<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/assets/tailwind.css"></head><body class="page-sorteo-legacy sorteo-page"><main class="content"><script src="/assets/player-rating.js"></script><script type="application/json" data-player-rating-policy>${policy}</script><div data-react-root data-react-island="sorteo_legacy_page" data-payload='${JSON.stringify(payload)}'></div></main><script type="module" src="/assets/react/react-app.js"></script></body></html>`,
+  }));
+  await page.goto(`${BASE_URL}/__export-draw`);
+  await expect(page.locator('[data-sorteo-team-card]')).toHaveCount(teamCount);
+  await page.getByLabel('Mostrar fuerza por línea').check();
 }
 
-async function downloadJpg(page, name) {
-  await page.locator('.gf-player-name-text').first().evaluate(node => { node.textContent = 'JUAN FRANCISCO DEL CAMPO'; });
+async function exportJpg(page, name, teamCount) {
   await page.evaluate(() => {
-    window.exportContent = null;
-    const observer = new MutationObserver(() => {
-      const copy = document.querySelector('[data-export-formations]');
-      if (!copy) return;
-      window.exportContent = {
-        names: [...copy.querySelectorAll('.gf-player-name')].map(node => ({ text: node.textContent, fits: node.firstElementChild.scrollHeight <= node.clientHeight + 1 && node.firstElementChild.scrollWidth <= node.clientWidth + 1, clamp: getComputedStyle(node.firstElementChild).webkitLineClamp })),
-        teams: copy.querySelectorAll('[data-sorteo-team-card]').length,
-        comparison: copy.querySelector('[data-export-comparison]')?.textContent,
-        scores: [...copy.querySelectorAll('.gf-premium-score strong')].map(node => node.textContent),
-        backgrounds: [...copy.querySelectorAll('[data-export-pitch-background]')].map(node => node.style.backgroundImage),
-        sections: [...copy.querySelectorAll('.gf-premium-team')].map(panel => [...panel.children].map(node => node.matches('.team-head') ? 'title' : node.matches('.team-formation') ? 'pitch' : node.matches('[data-exportable-line-balance]') ? 'balance' : 'extra')),
-        markings: copy.querySelectorAll('.gf-premium-pitch-markings').length,
-        balanceValues: [...copy.querySelectorAll('[role=meter]')].map(node => Number(node.getAttribute('aria-valuenow'))),
-        editingButtons: copy.querySelectorAll('button:not([data-sorteo-drag-player])').length,
-        extras: copy.querySelectorAll('select, [data-team-bench], .sorteo-team-stats').length,
+    window.exportObserver?.disconnect();
+    window.exportGeometry = null;
+    const overlap = (a, b) => a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1;
+    const contains = (outer, inner) => inner.left >= outer.left - 1 && inner.right <= outer.right + 1 && inner.top >= outer.top - 1 && inner.bottom <= outer.bottom + 1;
+    window.exportObserver = new MutationObserver(() => {
+      const root = document.querySelector('[data-export-formations]');
+      if (!root) return;
+      const pitches = [...root.querySelectorAll('.team-formation')];
+      if (!pitches.every(pitch => pitch.style.gridTemplateRows)) return;
+      const errors = [];
+      const cards = [...root.querySelectorAll('[data-sorteo-drag-player]')];
+      for (const pitch of pitches) {
+        const pitchBounds = pitch.getBoundingClientRect();
+        for (const row of pitch.querySelectorAll('.formation-line')) {
+          const bounds = row.getBoundingClientRect();
+          const heading = row.querySelector('.gf-export-line-heading').getBoundingClientRect();
+          const rowCards = [...row.querySelectorAll('[data-sorteo-drag-player]')];
+          rowCards.forEach((card, index) => {
+            const rect = card.getBoundingClientRect();
+            if (!contains(bounds, rect) || !contains(pitchBounds, rect)) errors.push('Tarjeta fuera de su línea o cancha');
+            if (overlap(rect, heading)) errors.push('Tarjeta sobre encabezado o fuerza de línea');
+            if (rowCards.slice(index + 1).some(other => overlap(rect, other.getBoundingClientRect()))) errors.push('Tarjetas superpuestas');
+            const name = card.querySelector('.gf-player-name');
+            const text = name.querySelector('.gf-player-name-text');
+            if (!contains(rect, name.getBoundingClientRect()) || text.scrollHeight > name.clientHeight + 1 || text.scrollWidth > name.clientWidth + 1) errors.push(`Nombre cortado: ${text.textContent}`);
+            const elements = [...card.querySelectorAll('.sorteo-compact-rating, .sorteo-compact-photo, .gf-player-rank-star, .gf-player-injury-icon, .sorteo-position-penalty, [data-player-position-locked], .gf-player-name')];
+            elements.forEach((element, innerIndex) => {
+              const box = element.getBoundingClientRect();
+              if (!contains(rect, box)) errors.push(`Elemento fuera de la tarjeta: ${element.className}`);
+              if (elements.slice(innerIndex + 1).some(other => overlap(box, other.getBoundingClientRect()))) errors.push(`Elementos superpuestos: ${element.className}`);
+            });
+          });
+        }
+      }
+      const rect = root.getBoundingClientRect();
+      window.exportGeometry = {
+        errors, width: Math.ceil(rect.width), height: Math.ceil(rect.height),
+        pitches: pitches.map(pitch => ({ width: pitch.clientWidth, height: pitch.clientHeight, rows: [...pitch.querySelectorAll('.formation-line')].map(row => row.clientHeight) })),
+        cardCount: cards.length,
+        names: cards.map(card => card.querySelector('.gf-player-name-text').textContent),
+        hasInjury: Boolean(root.querySelector('[data-player-injured]')),
+        hasPhoto: Boolean(root.querySelector('[data-player-photo-frame] img')),
+        hasPenalty: Boolean(root.querySelector('.sorteo-position-penalty')),
+        comparison: root.querySelector('[data-export-comparison]')?.textContent,
+        headings: root.querySelectorAll('.gf-export-line-heading').length,
+        editingControls: root.querySelectorAll('select, button:not([data-sorteo-drag-player]), [data-team-bench]').length,
+        strengths: root.querySelectorAll('.gf-export-line-heading .gf-pitch-line-strength').length,
       };
-
     });
-    observer.observe(document.body, { childList: true, subtree: true, attributes: true });
+    window.exportObserver.observe(document.body, { childList: true, subtree: true, attributes: true });
   });
-  const downloadReady = page.waitForEvent('download');
-  await page.locator('details').filter({ hasText: 'Exportar' }).first().locator('summary').click();
-  await page.getByRole('button', { name: 'Exportar JPG', exact:true }).click();
-  const download = await downloadReady;
-  const exportPath = path.join('test-results', `${name ? 'desktop' : 'mobile'}-jpg-export.jpg`);
-  fs.mkdirSync('test-results', { recursive: true });
-  await download.saveAs(exportPath);
-  const content = await page.evaluate(() => window.exportContent);
-  expect(content.comparison).toContain('Comparación rápida');
-  expect(content.names.some(name => name.text.trim() === 'JUAN FRANCISCO DEL CAMPO')).toBe(true);
-  content.names.forEach(name => { expect(name.fits, name.text).toBe(true); expect(name.clamp).not.toBe('2'); });
-  expect(content.comparison).toContain('General');
-  content.scores.forEach(score => expect(score).toMatch(/\d+\.\d/));
-  content.backgrounds.forEach(background => expect(background).toContain('linear-gradient'));
-  expect(content).toMatchObject({ teams: 2, sections: [['title', 'pitch', 'balance'], ['title', 'pitch', 'balance']], markings: 2, editingButtons: 0, extras: 0 });
-  expect(content.balanceValues).toHaveLength(6);
-  content.balanceValues.forEach(value => { expect(value).toBeGreaterThanOrEqual(0); expect(value).toBeLessThanOrEqual(100); });
-  return fs.readFileSync(exportPath).toString('base64');
-}
-
-/** Analiza la captura: tamano, franjas verdes de cancha y marcas grises de borde. */
-async function analyseExport(page, base64) {
-  return page.evaluate(async (data) => {
+  const ready = page.waitForEvent('download', { timeout: 60000 });
+  const menu = page.viewportSize().width <= 760 ? page.locator('.gf-mobile-export > summary') : page.locator('#download-controls details > summary').first();
+  await menu.click();
+  await page.getByRole('button', { name: 'Exportar JPG', exact: true }).click();
+  const download = await ready;
+  const path = `test-results/${name}.jpg`;
+  await download.saveAs(path);
+  const geometry = await page.evaluate(() => window.exportGeometry);
+  expect(geometry.errors).toEqual([]);
+  expect(geometry.cardCount).toBe(teamCount * 11);
+  expect(geometry.headings).toBe(teamCount * 4);
+  expect(geometry.strengths).toBe(teamCount * 3);
+  expect(geometry.editingControls).toBe(0);
+  expect(geometry.hasInjury).toBe(true);
+  expect(geometry.hasPhoto).toBe(true);
+  expect(geometry.hasPenalty).toBe(true);
+  expect(geometry.names).toContain('Juan Francisco del Campo González');
+  expect(geometry.comparison).toContain('Comparación rápida');
+  expect(geometry.comparison).toContain('General');
+  geometry.pitches.forEach(pitch => expect(pitch).toEqual(geometry.pitches[0]));
+  const dimensions = await page.evaluate(async base64 => {
     const image = new Image();
-    image.src = `data:image/jpeg;base64,${data}`;
+    image.src = `data:image/jpeg;base64,${base64}`;
     await image.decode();
     const canvas = document.createElement('canvas');
     canvas.width = image.naturalWidth;
     canvas.height = image.naturalHeight;
     const context = canvas.getContext('2d');
     context.drawImage(image, 0, 0);
-    const pitchRows = [];
-    const titleRows = [];
-    let grayRuns = 0;
-    for (let y = 0; y < canvas.height; y += 1) {
-      const pixels = context.getImageData(0, y, canvas.width, 1).data;
-      let green = 0;
-      let white = 0;
-      let grayRun = 0;
-      for (let x = 0; x < canvas.width; x += 1) {
-        const index = x * 4;
-        const [r, g, b] = [pixels[index], pixels[index + 1], pixels[index + 2]];
-        if (g > r + 10 && g > b + 3 && g > 20 && g < 150) green += 1;
-        if (r > 235 && g > 235 && b > 235) white += 1;
-        if (Math.abs(r - g) <= 3 && Math.abs(g - b) <= 3 && r > 200 && r < 210) {
-          grayRun += 1;
-          if (grayRun >= canvas.width * 0.75) grayRuns += 1;
-        } else {
-          grayRun = 0;
-        }
-      }
-      if (green > canvas.width * 0.25) pitchRows.push(y);
-      // El titulo del equipo es texto sobre fondo claro: banda blanca entre canchas.
-      if (white > canvas.width * 0.5) titleRows.push(y);
-    }
-    const merge = (rows) => {
-      const bands = [];
-      rows.forEach((y) => {
-        const current = bands[bands.length - 1];
-        if (current && y - current.end <= 40) current.end = y;
-        else bands.push({ start: y, end: y });
-      });
-      return bands;
-    };
-    return {
-      width: canvas.width,
-      height: canvas.height,
-      pitchBands: merge(pitchRows).filter((band) => band.end - band.start > 250),
-      titleBands: merge(titleRows).filter((band) => band.end - band.start > 8),
-      grayRuns,
-    };
-  }, base64);
+    const bottom = [0.25, 0.5, 0.75].map(fraction => [...context.getImageData(Math.floor(canvas.width * fraction), canvas.height - 8, 1, 1).data]);
+    return { width: image.naturalWidth, height: image.naturalHeight, bottom };
+  }, fs.readFileSync(path).toString('base64'));
+  expect(dimensions.width).toBe(geometry.width * 2);
+  expect(dimensions.height).toBe(geometry.height * 2);
+  dimensions.bottom.forEach(([r, g, b]) => {
+    expect(Math.abs(r - 246)).toBeLessThan(4);
+    expect(Math.abs(g - 250)).toBeLessThan(4);
+    expect(Math.abs(b - 248)).toBeLessThan(4);
+  });
+  return { width: dimensions.width, height: dimensions.height };
 }
 
-test('la captura JPG en movil apila los equipos y conserva todo el texto', async ({ page }) => {
+test('el JPG de dos equipos mantiene dimensiones y tarjetas sin superposición en móvil y escritorio', async ({ page }) => {
   test.setTimeout(120000);
-  await page.setViewportSize({ width: 390, height: 844 });
-  await openSorteo(page);
-  await page.locator('#download-controls').scrollIntoViewIfNeeded();
-
-  const geometry = await page.locator('[data-teams-scroller]').evaluate((node) => ({
-    cardWidth: Math.round(node.querySelector('[data-sorteo-team-card]').getBoundingClientRect().width),
-    cardHeights: [...node.querySelectorAll('[data-sorteo-team-card]')].map((card) => Math.round(card.querySelector('.team-formation').getBoundingClientRect().height)),
-    carouselWidth: Math.round(node.scrollWidth),
-  }));
-  expect(geometry.cardHeights).toHaveLength(2);
-
-  const base64 = await downloadJpg(page);
-  const exportInfo = await analyseExport(page, base64);
-
-  // Un equipo debajo del otro: ancho de una cancha y alto de las dos tarjetas sumadas.
-  expect(exportInfo.width).toBeLessThanOrEqual(geometry.cardWidth * 1.5);
-  expect(exportInfo.width).toBeGreaterThanOrEqual(geometry.cardWidth * 0.9);
-  expect(exportInfo.height).toBeGreaterThanOrEqual((geometry.cardHeights[0] + geometry.cardHeights[1]) * 0.9);
-  // Las dos canchas aparecen enteras y separadas verticalmente.
-  expect(exportInfo.pitchBands.length).toBeGreaterThanOrEqual(2);
-  expect(exportInfo.pitchBands[1].start).toBeGreaterThan(exportInfo.pitchBands[0].end);
-  // Sin marcas grises de borde (sombras que html2canvas dibujaba como marcos).
-  expect(exportInfo.grayRuns).toBe(0);
-});
-
-test('la captura JPG en escritorio apila solo nombres y canchas', async ({ page }) => {
-  test.setTimeout(120000);
+  await page.setViewportSize({ width: 320, height: 844 });
+  await openDraw(page, 2);
+  const mobile = await exportJpg(page, 'sorteo-export-mobile-320', 2);
+  await page.locator('.gf-pitch-size-toggle').first().click();
+  expect(await exportJpg(page, 'sorteo-export-mobile-compact', 2)).toEqual(mobile);
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await openSorteo(page);
-  await page.locator('#download-controls').scrollIntoViewIfNeeded();
-
-  const geometry = await page.locator('#equipos-generados').evaluate((node) => ({
-    width: Math.round(node.querySelector('[data-sorteo-team-card]').getBoundingClientRect().width),
-    height: Math.round(node.getBoundingClientRect().height),
-  }));
-
-  const base64 = await downloadJpg(page, 'Exportar JPG');
-  const exportInfo = await analyseExport(page, base64);
-
-  expect(exportInfo.width).toBeGreaterThanOrEqual(geometry.width - 2);
-  // Tambien en escritorio se comparten las canchas una debajo de la otra.
-  expect(exportInfo.pitchBands.length).toBeGreaterThanOrEqual(2);
-  expect(exportInfo.grayRuns).toBe(0);
+  expect(await exportJpg(page, 'sorteo-export-desktop', 2)).toEqual(mobile);
 });
 
-test('los botones de la barra movil mantienen 44px de alto', async ({ page }) => {
-  test.setTimeout(120000);
-  await page.setViewportSize({ width: 390, height: 844 });
-  await openSorteo(page);
-  await page.locator('#download-controls').scrollIntoViewIfNeeded();
+test.describe('exportación multipantalla y multiequipos', () => {
+  test.use({ deviceScaleFactor: 2 });
+  for (const teamCount of [3, 4]) {
+    test(`el JPG de ${teamCount} equipos reserva espacio para todas las líneas y nombres`, async ({ page }) => {
+      test.setTimeout(120000);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await openDraw(page, teamCount);
+      const mobile = await exportJpg(page, `sorteo-export-${teamCount}-mobile`, teamCount);
+      await page.setViewportSize({ width: 1440, height: 1000 });
+      expect(await exportJpg(page, `sorteo-export-${teamCount}-desktop`, teamCount)).toEqual(mobile);
+    });
+  }
+});
 
+test('los botones de la barra móvil mantienen el área táctil y no desbordan', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openDraw(page, 2);
   const bar = page.locator('[data-sorteo-mobile-actions="1"]');
   await expect(bar).toBeVisible();
-  const buttons = await bar.locator('button').evaluateAll((nodes) => nodes.map((node) => {
-    const rect = node.getBoundingClientRect();
-    return { text: node.textContent.trim(), height: Math.round(rect.height), width: Math.round(rect.width), overflows: node.scrollWidth > node.clientWidth + 1 };
-  }));
-  expect(buttons.length).toBe(1);
-  buttons.forEach((button) => {
-    expect(button.height, `alto de ${button.text}`).toBeGreaterThanOrEqual(44);
-    expect(button.overflows, `desborde de ${button.text}`).toBe(false);
+  const controls = await bar.locator(':scope > button, :scope > details > summary').evaluateAll(nodes => nodes.map(node => ({
+    height: node.getBoundingClientRect().height, overflows: node.scrollWidth > node.clientWidth + 1,
+  })));
+  expect(controls).toHaveLength(3);
+  controls.forEach(control => {
+    expect(control.height).toBeGreaterThanOrEqual(44);
+    expect(control.overflows).toBe(false);
   });
-  const barBox = await bar.boundingBox();
-  expect(barBox.x + barBox.width).toBeLessThanOrEqual(390.5);
-});
-
-// Los telefonos reales usan densidad 2x o 3x: la captura se escala y se recorta con ese
-// factor, asi que conviene cubrirlo tambien.
-test.describe('captura con densidad 2x', () => {
-  test.use({ deviceScaleFactor: 2 });
-
-  test('la imagen sale al doble de resolucion y sin marcas de borde', async ({ page }) => {
-    test.setTimeout(120000);
-    await page.setViewportSize({ width: 390, height: 844 });
-    await openSorteo(page);
-    await page.locator('#download-controls').scrollIntoViewIfNeeded();
-
-    const geometry = await page.locator('[data-teams-scroller]').evaluate((node) => ({
-      cardWidth: Math.round(node.querySelector('[data-sorteo-team-card]').getBoundingClientRect().width),
-      cardHeights: [...node.querySelectorAll('[data-sorteo-team-card]')].map((card) => Math.round(card.querySelector('.team-formation').getBoundingClientRect().height)),
-    }));
-
-    const base64 = await downloadJpg(page);
-    const exportInfo = await analyseExport(page, base64);
-
-    expect(exportInfo.width).toBeGreaterThanOrEqual(geometry.cardWidth * 2 * 0.95);
-    expect(exportInfo.width).toBeLessThanOrEqual(geometry.cardWidth * 2 * 1.05);
-    expect(exportInfo.height).toBeGreaterThanOrEqual((geometry.cardHeights[0] + geometry.cardHeights[1]) * 2 * 0.9);
-    expect(exportInfo.pitchBands.length).toBeGreaterThanOrEqual(2);
-    expect(exportInfo.grayRuns).toBe(0);
-  });
+  const bounds = await bar.boundingBox();
+  expect(bounds.x + bounds.width).toBeLessThanOrEqual(390.5);
 });
