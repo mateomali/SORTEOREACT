@@ -24626,6 +24626,14 @@ body[class*="page-"]:where(:not(.goodfellas-2)) .content .sorteo-react-page [dat
 .gf-sticky-save { display: none; }
 .gf-tap-tools { position: static; min-width: 0; }
 .gf-tap-hint { margin: 0; font-size: 13px; color: #063d2b; }
+.sorteo-react-page .gf-player-slot button.gf-confirm-swap {
+  position: absolute; z-index: 55; right: -5px; top: 48%; transform: translateY(-50%);
+  display: grid; place-items: center; width: 36px; height: 36px; min-height: 0;
+  border: 2px solid #fff; border-radius: 50%; padding: 0;
+  background: #b9fc52; color: #09261c; box-shadow: 0 2px 8px #001b16aa;
+  cursor: pointer; touch-action: manipulation;
+}
+.gf-confirm-swap:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 @media (max-width: 760px) {
   .sorteo-react-page.gf-draw-workflow { padding: 6px 2px; gap: 12px; }
   .gf-workflow-progress { gap: 4px; }
@@ -24829,6 +24837,23 @@ body.page-sorteo-legacy .content .sorteo-react-page .gf-premium-head > .gf-premi
 .sorteo-react-page .gf-premium-team .gf-premium-pitch::before {
   content: ''; position: absolute; inset: 12px 10px; border-radius: 0;
   background: repeating-linear-gradient(0deg, transparent 0 24.9%, rgba(80,170,146,.035) 25% 49.9%, transparent 50% 74.9%, rgba(80,170,146,.035) 75% 100%);
+}
+.sorteo-react-page .gf-premium-team .gf-premium-pitch[data-perspective] {
+  position: relative;
+  background: #021514 !important;
+  isolation: isolate;
+}
+.sorteo-react-page .gf-premium-pitch[data-perspective]::before { content: none !important; }
+.gf-premium-pitch .gf-perspective-surface {
+  position: absolute; inset: 0; pointer-events: none; z-index: 0;
+  background: var(--pitch-wide) center / 100% 100% no-repeat;
+  box-shadow: inset 0 0 65px color-mix(in srgb, var(--gf-team-accent) 12%, transparent);
+}
+.gf-premium-pitch[data-perspective] .gf-player-slot {
+  background: radial-gradient(ellipse 48% 8% at 50% 95%, #00120fed, transparent);
+}
+@media (max-width: 760px) {
+  .sorteo-react-page:not(.gf-jpg-export) .gf-perspective-surface { background-image: var(--pitch-narrow); }
 }
 .sorteo-react-page .gf-premium-pitch-markings {
   position: absolute; inset: 20px 16px; border: 1px solid var(--gf-pitch-ink);
@@ -25728,6 +25753,37 @@ html body #menuToggle{background:#faf8f1!important;color:#203329!important;borde
 .sorteo-react-page .gf-keeper-count { font-size: 13px; font-weight: 600; color: #526b62; white-space: nowrap; }
 .sorteo-react-page .gf-keeper-count[data-ready=false] { color: #7a4b00; }
 .gf-keeper-names { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.sorteo-react-page .gf-player-summary {
+  display: flex; flex-wrap: wrap; min-width: 0; gap: 5px 8px;
+}
+.sorteo-react-page .gf-player-summary li {
+  display: inline-flex; align-items: center; gap: 4px; max-width: 100%;
+  padding: 5px 9px 5px 5px; border: 1px solid #a3c8b6; border-radius: 18px;
+  background: #ebf5ef; color: #173c2e; font-size: 13px;
+}
+.sorteo-react-page .gf-player-summary :is(img, span) {
+  display: grid; place-items: center; flex: 0 0 22px; width: 22px; height: 22px;
+  border-radius: 50%; object-fit: cover; background: #deeae4;
+}
+.gf-restriction-summary { display: grid; min-width: 0; gap: 8px; }
+.sorteo-react-page .gf-restriction-group {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
+  gap: 6px; padding: 6px 8px; border: 1px solid #a3c8b6; border-radius: 12px;
+  background: #edf6f2; min-width: 0;
+}
+.sorteo-react-page .gf-restriction-summary .gf-restriction-group .gf-player-summary li {
+  border: 0; background: transparent; padding: 2px 4px 2px 0; gap: 6px;
+}
+.sorteo-react-page .gf-restriction-summary .gf-player-summary :is(img, span) {
+  width: 28px; height: 28px; flex-basis: 28px;
+}
+.sorteo-react-page .gf-restriction-group button.gf-remove-restriction {
+  width: 36px; min-height: 36px; line-height: 1; padding: 0; font-size: 22px;
+  background: #fff; border: 1px solid #a3c8b6; border-radius: 50%; color: #184738;
+}
+.sorteo-react-page .gf-restriction-group button.gf-remove-restriction:hover {
+  background: #fff1ed; border-color: #d99a90; color: #972d21;
+}
 .gf-keeper-names li { font-size: 14px; line-height: 1.45; color: #173c2e; overflow-wrap: anywhere; }
 .gf-keeper-empty { margin: 0; font-size: 14px; }
 .sorteo-react-page .gf-restriction-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-top: 1px solid #d5c49b; padding-top: 8px; }

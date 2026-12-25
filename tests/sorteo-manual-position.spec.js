@@ -13,11 +13,37 @@ for(const width of [1440,390]) test(`manual positions and compact exchange filte
     teamwork:3.5,mentality:3.5,goalkeeper_skill:3.5,regularity:3.5,
   })));
   const payload={players:teams.flat(),initialTeams:teams,numTeams:2,teamColors:['ROSA','AZUL'],links:{}};
-  await page.route('**/__line_controls_fixture',route=>route.fulfill({contentType:'text/html',body:`<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/assets/tailwind.css"><link rel="stylesheet" href="/assets/contrast-overrides.css"></head><body class="page-sorteo-legacy sorteo-page"><main class="content"><script src="/assets/player-rating.js"></script><script type="application/json" data-player-rating-policy>${policy}</script><div data-react-root data-react-island="sorteo_legacy_page"><script type="application/json">${JSON.stringify(payload)}</script></div></main><script type="module" src="/assets/react/react-app.js"></script></body></html>`}));
+  await page.route('**/__line_controls_fixture',route=>route.fulfill({contentType:'text/html',body:`<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/assets/tailwind.css"><link rel="stylesheet" href="/assets/contrast-overrides.css"><link rel="stylesheet" href="/assets/pitch-cards.css"></head><body class="page-sorteo-legacy sorteo-page"><main class="content"><script src="/assets/player-rating.js"></script><script type="application/json" data-player-rating-policy>${policy}</script><div data-react-root data-react-island="sorteo_legacy_page"><script type="application/json">${JSON.stringify(payload)}</script></div></main><script type="module" src="/assets/react/react-app.js"></script></body></html>`}));
   await page.goto(`${BASE}/__line_controls_fixture`);
   const card=key=>page.locator(`[data-sorteo-drag-player][data-player-key="${key}"]`);
   const source=card('7');
   await expect(source).toBeVisible();
+  const crowns = page.getByLabel('Mostrar mejores jugadores');
+  const strength = page.getByLabel('Mostrar fuerza por línea');
+  const perspective = page.getByLabel('Cancha 3D');
+  await expect(perspective).toBeChecked();
+  await expect(page.locator('.gf-perspective-surface')).toHaveCount(2);
+  const dimensions = () => source.evaluate(el => [el.offsetWidth, el.offsetHeight]);
+  const original = await dimensions();
+  await perspective.uncheck();
+  await expect(page.locator('.gf-premium-pitch-markings')).toHaveCount(2);
+  await expect(page.locator('.gf-perspective-surface')).toHaveCount(0);
+  expect(await dimensions()).toEqual(original);
+  await perspective.check();
+  await expect(crowns).not.toBeChecked();
+  await expect(page.locator('.gf-pitch-crown')).toHaveCount(0);
+  await crowns.check();
+  for (const team of await page.locator('[data-sorteo-team-card]').all()) {
+    for (const rank of [1, 2, 3]) {
+      await expect(team.locator(`.gf-pitch-crown[data-team-top-player="${rank}"]`)).toHaveCount(1);
+    }
+  }
+  await strength.check();
+  await expect(page.locator('.gf-pitch-crown')).toHaveCount(6);
+  await crowns.uncheck();
+  await expect(page.locator('.gf-pitch-crown')).toHaveCount(0);
+  await expect(strength).toBeChecked();
+  await strength.uncheck();
   if(width===1440) {
     const target=card('4');
     await source.scrollIntoViewIfNeeded(); await target.scrollIntoViewIfNeeded();
@@ -58,5 +84,21 @@ for(const width of [1440,390]) test(`manual positions and compact exchange filte
   await expect(source.locator('.sorteo-position-penalty')).toContainText('-10%');
   await expect(card('12')).toHaveAttribute('data-team-index','0');
   await expect(card('12')).toHaveAttribute('data-assigned-position','DEL');
+  if (width === 1440) {
+    await source.click();
+    await card('12').click();
+    const confirm = page.locator('.gf-confirm-swap');
+    await expect(confirm).toBeVisible();
+    await expect(source).toHaveAttribute('data-team-index','1');
+    await source.click();
+    await expect(confirm).toHaveCount(0);
+    await expect(source).toHaveAttribute('aria-pressed','false');
+    await expect(card('12')).toHaveAttribute('aria-pressed','true');
+    await source.click();
+    await confirm.click();
+    await expect(source).toHaveAttribute('data-team-index','0');
+    await expect(card('12')).toHaveAttribute('data-team-index','1');
+    await expect(confirm).toHaveCount(0);
+  }
   expect(errors).toEqual([]);
 });

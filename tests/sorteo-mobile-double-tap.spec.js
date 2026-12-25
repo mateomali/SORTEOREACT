@@ -30,7 +30,7 @@ test('mobile double tap opens profiles without an accidental exchange; team labe
   await page.locator('.gf-pitch-panel').first().screenshot({path:'.tmp/mobile-readable-pitch.png'});
   await page.getByRole('group',{name:'Elegir cancha'}).getByRole('button').first().click();
   await expect(scroller).toHaveAttribute('data-show-both','false');
-  await source.scrollIntoViewIfNeeded();
+  await source.evaluate(el=>el.scrollIntoView({block:'center'}));
   await page.waitForTimeout(400);
   const bounds=await source.boundingBox();
   const pointer={pointerId:41,pointerType:'touch',clientX:bounds.x+bounds.width/2,clientY:bounds.y+bounds.height/2,bubbles:true};
@@ -72,19 +72,30 @@ test('mobile double tap opens profiles without an accidental exchange; team labe
   await expect(source).toHaveAttribute('data-team-index','0');
   await expect(target).toHaveAttribute('data-team-index','1');
   await dialog.getByRole('button',{name:'Cerrar ficha',exact:true}).click();
-  // A single tap still selects, and tapping another team still exchanges.
+  // The second player is only a proposed target until the icon is pressed.
   await source.tap();
   await target.tap();
+  const confirm=page.locator('.gf-confirm-swap');
+  await expect(confirm).toBeVisible();
+  await page.waitForTimeout(400);
+  await expect(source).toHaveAttribute('data-team-index','0');
+  await expect(target).toHaveAttribute('data-team-index','1');
+  await target.tap();
+  await expect(confirm).toHaveCount(0);
+  await expect(source).toHaveAttribute('aria-pressed','true');
+  await source.tap();
+  await expect(source).toHaveAttribute('aria-pressed','false');
+  await source.tap();
+  await target.tap();
+  await confirm.tap();
   await expect(source).toHaveAttribute('data-team-index','1');
   await expect(target).toHaveAttribute('data-team-index','0');
   await source.tap();
   await expect(page.getByRole('region',{name:'Mover o intercambiar jugador'})).toBeVisible();
-  // Dispatch both click handlers in one turn to cancel inside the double-tap window.
-  await page.evaluate(() => {
-    document.querySelector('[data-sorteo-drag-player][data-player-key="17"]').dispatchEvent(new MouseEvent('click',{bubbles:true,detail:1}));
-    const tray=document.querySelector('[aria-label="Mover o intercambiar jugador"]');
-    [...tray.querySelectorAll('button')].find(button=>button.textContent.trim()==='Cancelar').click();
-  });
+  await target.tap();
+  await expect(confirm).toBeVisible();
+  await page.getByRole('button',{name:'Cerrar destinos'}).click();
+  await expect(confirm).toHaveCount(0);
   await page.waitForTimeout(400);
   await expect(source).toHaveAttribute('data-team-index','1');
   await expect(target).toHaveAttribute('data-team-index','0');

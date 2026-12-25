@@ -3001,6 +3001,54 @@ const pitchSkills = {
   habilidad_arquero: ['Arquero', 'M6 21L2 11q0-3 3-1l2 3V5q1-3 3 0v5-7q2-3 3 0v7-6q2-3 3 0v7-4q2-3 3 0v9l-3 5Z'],
 };
 
+// Project only the grass and its markings. Cards and drop targets stay on the same grid.
+function perspectivePitch(farWidth) {
+  const project = (x, y) => {
+    // Keep midfield between the two central rows while widening the mowing bands.
+    const t = y - (1 - farWidth) * Math.sin(2 * Math.PI * y) / 14;
+    const width = farWidth + t * (1 - farWidth);
+    return [500 + (x - 0.5) * 956 * width, 45 + 1310 * t].map(Math.round).join(',');
+  };
+  const box = (x, y, w, h) => [project(x,y), project(x+w,y), project(x+w,y+h), project(x,y+h)].join(' ');
+  const stripes = Array.from({length: 6}, (_, i) =>
+    `<polygon points="${box(-.016, i/6, 1.032, 1/12)}" fill="#87ffd0" opacity=".055"/>`).join('');
+  const [, center] = project(.5,.5).split(',');
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1400" preserveAspectRatio="none" width="1000" height="1400">
+    <defs>
+      <linearGradient id="grass" x2="0" y2="1">
+        <stop stop-color="#0b5947"/><stop offset=".48" stop-color="#054437"/><stop offset="1" stop-color="#02271f"/>
+      </linearGradient>
+      <linearGradient id="shade">
+        <stop stop-color="#001713" stop-opacity=".46"/><stop offset=".45" stop-color="#38d897" stop-opacity=".07"/><stop offset="1" stop-color="#001713" stop-opacity=".46"/>
+      </linearGradient>
+      <pattern id="grain" width="9" height="13" patternUnits="userSpaceOnUse">
+        <path stroke="#b8ffe0" opacity=".06" d="M1 4l1-3M5 9l2-4M3 13v-2"/>
+      </pattern>
+    </defs>
+    <polygon points="${box(-.016,-.012,1.032,1.024)}" fill="url(#grass)" stroke="#55ebc2" stroke-opacity=".24" stroke-width="3"/>
+    ${stripes}
+    <polygon points="${box(-.016,-.012,1.032,1.024)}" fill="url(#shade)"/>
+    <polygon points="${box(0,0,1,1)}" fill="url(#grain)"/>
+    <g stroke="#93f4d5" stroke-opacity=".61" stroke-width="2.3" fill="none" stroke-linejoin="round">
+      <polygon points="${box(0,0,1,1)}"/>
+      <path d="M${project(0,.5)}H${project(1,.5).split(',')[0]}"/>
+      <ellipse cx="500" cy="${center}" rx="150" ry="66"/>
+      <circle cx="500" cy="${center}" r="5" fill="#a1ffdc"/>
+      ${[0,1].map(end => {
+        const dir = end ? -1 : 1;
+        return `<polygon points="${box(.22,end,.56,.16*dir)}"/>
+          <polygon points="${box(.365,end,.27,.056*dir)}"/>
+          <polygon points="${box(.43,end,.14,-.019*dir)}" fill="#84dec5" fill-opacity=".14"/>
+          <path d="M${project(.414,end+.16*dir)}Q${project(.5,end+.218*dir)} ${project(.586,end+.16*dir)}"/>
+          <circle cx="500" cy="${project(.5,end+.11*dir).split(',')[1]}" r="4" fill="#a1ffdc"/>`;
+      }).join('')}
+    </g>
+  </svg>`;
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+}
+
+const pitchSurfaces = { '--pitch-wide': perspectivePitch(.78), '--pitch-narrow': perspectivePitch(.89) };
+
 function PitchSpecialty({ player, position }) {
   const detailsRef = useRef(null);
   useLayoutEffect(() => {
@@ -4004,6 +4052,21 @@ function PlayerOptionPhoto({ player }) {
   );
 }
 
+function PlayerSummaryList({ players, label }) {
+  return (
+    <ul className="gf-keeper-names gf-player-summary" aria-label={label}>
+      {players.map(player => (
+        <li key={playerKey(player)}>
+          <span aria-hidden="true" className="relative overflow-hidden">
+            <img src={player.photo_path || 'assets/players/default-player-silhouette.png'} style={playerPhotoPositionStyle(player)} alt="" />
+          </span>
+          {player.nombre}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function SeparationEditor({ players, pairs, onChange, disabled, proposalMode, numTeams, matchId, csrf, goalkeeperIds, savedPreparation, onSavePreparation, children }) {
   const [selection, setSelection] = useState([]);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -4027,6 +4090,10 @@ function SeparationEditor({ players, pairs, onChange, disabled, proposalMode, nu
   useEffect(() => { setMessage(''); }, [snapshot]);
   const group = selection;
   const exists = pairs.some(pair => JSON.stringify([...pair].sort()) === JSON.stringify([...group].sort()));
+  const removeRule = index => {
+    onChange(pairs.filter((_, i) => i !== index));
+    setMessage('Cambios sin guardar.');
+  };
   async function save() {
     if (!hasChanges || saving || disabled) return;
     setSaving(true); setMessage('');
@@ -4045,6 +4112,19 @@ function SeparationEditor({ players, pairs, onChange, disabled, proposalMode, nu
     <div className="gf-restriction-task">
     <div className="gf-restriction-section-heading"><h3>Restricciones <span>({pairs.length})</span></h3><DrawHelp title="Cómo funcionan las separaciones" modalOnly compact><p className="m-0 text-xs text-[#695631]">Añadí entre 2 y {numTeams} jugadores. Ninguno de los integrantes del grupo podrá compartir equipo.</p><p>Cada integrante del grupo debe quedar en un equipo distinto. Se aplican al generar; los equipos actuales conservan su distribución hasta que hagas un intercambio o un nuevo sorteo. {proposalMode ? 'Estas reglas se usan en esta propuesta.' : 'Podés guardarlas antes del sorteo y reutilizarlas en esta fecha.'}</p></DrawHelp></div>
     <p className="gf-draw-task-description">Opcional · Jugadores en equipos distintos.</p>
+    {pairs.length > 0 && (
+      <div className="gf-restriction-summary">
+        {pairs.map((rule, index) => (
+          <div key={rule.join('-')} className="gf-restriction-group">
+            <PlayerSummaryList label={`Restricción ${index + 1}`}
+              players={rule.map(id => playersById.get(id) || { id, nombre: `Jugador ${id}` })} />
+            <button type="button" className="gf-remove-restriction" disabled={disabled || saving}
+              onClick={() => removeRule(index)} title="Quitar restricción"
+              aria-label={`Quitar grupo de ${rule.map(id => playerName(id) || id).join(' y ')}`}>×</button>
+          </div>
+        ))}
+      </div>
+    )}
     <div className="gf-restriction-actions">
       <button type="button" className={secondaryButtonClass} disabled={disabled || saving || pairs.length >= 100} onClick={() => { setQuery(''); setPickerOpen(true); }} aria-haspopup="dialog"><Icon name="plus" /><span>Nueva restricción</span></button>
       {pairs.length > 0 && <button type="button" className={quietButtonClass} onClick={() => setRestrictionsOpen(true)} aria-haspopup="dialog" aria-expanded={restrictionsOpen}><Icon name="list" /><span>Ver restricciones ({pairs.length})</span></button>}
@@ -4071,12 +4151,12 @@ function SeparationEditor({ players, pairs, onChange, disabled, proposalMode, nu
     </CompactDrawDialog>
     <CompactDrawDialog open={restrictionsOpen} onClose={() => setRestrictionsOpen(false)} title="Estos jugadores no pueden jugar juntos">
     {pairs.length ? <ul className="m-0 grid list-none gap-2 p-0">{pairs.map((rule, index) => (
-      <li key={rule.join('-')} className="flex items-start justify-between gap-2 border-t border-[#d7e6df] pt-2">
+      <li key={rule.join('-')} className="gf-restriction-group">
         <div className="grid min-w-0 gap-1">
           {rule.map(id => <div key={id}>{restrictionPlayer(id)}</div>)}
           {rule.some(id => !playersById.has(id)) && <small>Se aplica a los convocados.</small>}
         </div>
-        <button type="button" className="gf-remove-restriction" disabled={disabled || saving} onClick={() => { onChange(pairs.filter((_, i) => i !== index)); setMessage('Cambios sin guardar.'); }} aria-label={`Quitar separación entre ${rule.map(id => playerName(id) || id).join(' y ')}`}>×</button>
+        <button type="button" className="gf-remove-restriction" disabled={disabled || saving} onClick={() => removeRule(index)} aria-label={`Quitar separación entre ${rule.map(id => playerName(id) || id).join(' y ')}`}>×</button>
       </li>
     ))}</ul> : null}
       {!pairs.length && <p>No hay restricciones agregadas.</p>}
@@ -4382,6 +4462,8 @@ export function SorteoLegacyPageIsland({ root }) {
   const [generatedOnce, setGeneratedOnce] = useState(false);
   const [analysisVisible, setAnalysisVisible] = useState(false);
   const [showLineStrength, setShowLineStrength] = useState(false);
+  const [showTopPlayers, setShowTopPlayers] = useState(false);
+  const [showPerspective, setShowPerspective] = useState(true);
   const [playersPanelOpen, setPlayersPanelOpen] = useState(() => !initialTeams.length && !payload.players.length);
   const [goalkeeperPanelOpen, setGoalkeeperPanelOpen] = useState(() => !initialTeams.length && Object.keys(initialManualGoalkeepers(payload.players.map(normalizePlayer))).length < payload.numTeams);
   const [saveState, setSaveState] = useState(() => (initialTeams.length ? 'saved' : 'idle'));
@@ -4395,15 +4477,7 @@ export function SorteoLegacyPageIsland({ root }) {
   const [manualActionCount, setManualActionCount] = useState(0);
   const [mobileMoveSource, setMobileMoveSource] = useState(null);
   const lastCardTapRef = useRef(null);
-  const pendingCardExchangeRef = useRef(null);
-  useEffect(() => () => window.clearTimeout(pendingCardExchangeRef.current), []);
-  useEffect(() => {
-    if (!mobileMoveSource) {
-      window.clearTimeout(pendingCardExchangeRef.current);
-      pendingCardExchangeRef.current = null;
-      lastCardTapRef.current = null;
-    }
-  }, [mobileMoveSource]);
+  useEffect(() => { if (!mobileMoveSource) lastCardTapRef.current = null; }, [mobileMoveSource]);
   const [manualComparisonBefore, setManualComparisonBefore] = useState(null);
   const [lockedPlayerPositions, setLockedPlayerPositions] = useState({});
   const [drawVariants, setDrawVariants] = useState({});
@@ -5908,9 +5982,8 @@ export function SorteoLegacyPageIsland({ root }) {
   };
 
   const beginDragAtPoint = (source, clientX, clientY) => {
-    window.clearTimeout(pendingCardExchangeRef.current);
-    pendingCardExchangeRef.current = null;
     lastCardTapRef.current = null;
+    setMobileMoveSource(null);
     pointerDragRef.current.active = true;
     pointerDragRef.current.source = source;
     const sourceCard = Array.from(document.querySelectorAll('[data-sorteo-drag-player]')).find(card => card.dataset.playerKey === String(source.playerKey));
@@ -6245,8 +6318,6 @@ export function SorteoLegacyPageIsland({ root }) {
   };
 
   const openPlayerProfile = (teamIndex, player, assignedPosition) => {
-    window.clearTimeout(pendingCardExchangeRef.current);
-    pendingCardExchangeRef.current = null;
     lastCardTapRef.current = null;
     setMobileMoveSource(null);
     setPreview({ player, assignedPosition, teamSize: teams?.[teamIndex]?.length || playersPerTeam });
@@ -6261,35 +6332,18 @@ export function SorteoLegacyPageIsland({ root }) {
       openPlayerProfile(teamIndex, player, assignedPosition);
       return;
     }
-    window.clearTimeout(pendingCardExchangeRef.current);
-    pendingCardExchangeRef.current = null;
     lastCardTapRef.current = mobile && event?.detail !== 0 ? { key, time: now } : null;
-    if (mobileMoveSource && mobileMoveSource.playerKey !== key) {
-      // Wait briefly so a double tap on the destination opens its profile without swapping.
-      if (mobile && event?.detail !== 0) {
-        pendingCardExchangeRef.current = window.setTimeout(() => {
-          pendingCardExchangeRef.current = null;
-          lastCardTapRef.current = null;
-          movePlayer(mobileMoveSource, teamIndex, assignedPosition, key);
-        }, 350);
-      } else movePlayer(mobileMoveSource, teamIndex, assignedPosition, key);
+    if (lockedPlayerPositions[key]) {
+      openPlayerProfile(teamIndex, player, assignedPosition);
       return;
     }
-    if (mobile && !lockedPlayerPositions[key]) {
-      setMobileMoveSource({ teamIndex, playerKey: key, playerName: player.nombre, assignedPosition });
-      setPreview(null);
-      return;
-    }
-    if (!mobile && event?.detail !== 0) {
-      // Wait for a possible double click before mounting the dialog. Otherwise
-      // its lock button can receive the second click at the card's coordinates.
-      pendingCardExchangeRef.current = window.setTimeout(() => {
-        pendingCardExchangeRef.current = null;
-        openPlayerProfile(teamIndex, player, assignedPosition);
-      }, 350);
-      return;
-    }
-    openPlayerProfile(teamIndex, player, assignedPosition);
+    const choice = { teamIndex, playerKey: key, playerName: player.nombre, assignedPosition };
+    setPreview(null);
+    setMobileMoveSource(source => {
+      if (!source) return choice;
+      if (source.playerKey === key) return source.target ?? null;
+      return { ...source, target: source.target?.playerKey === key ? null : choice };
+    });
   };
 
   const applyTeamFormationVariant = (teamIndex, variant) => {
@@ -6386,10 +6440,12 @@ export function SorteoLegacyPageIsland({ root }) {
         if (!panel || !pitch || !heading) throw new Error('No se encontró la cancha del equipo.');
         heading.classList.add('team-head');
         pitch.querySelectorAll('button:not([data-sorteo-drag-player]), [data-sorteo-drop-marker], .gf-drop-feedback, .gf-swap-target').forEach(node => node.remove());
-        const field = document.createElement('div');
-        field.setAttribute('data-export-pitch-background', '1');
-        field.style.backgroundImage = 'repeating-linear-gradient(90deg, transparent 0 24px, rgba(116,255,229,.035) 24px 48px), linear-gradient(135deg, #042820, #06382d 50%, #031713)';
-        pitch.prepend(field);
+        if (!pitch.querySelector('.gf-perspective-surface')) {
+          const field = document.createElement('div');
+          field.setAttribute('data-export-pitch-background', '1');
+          field.style.backgroundImage = 'repeating-linear-gradient(90deg, transparent 0 24px, rgba(116,255,229,.035) 24px 48px), linear-gradient(135deg, #042820, #06382d 50%, #031713)';
+          pitch.prepend(field);
+        }
         pitch.querySelectorAll('.formation-line').forEach(line => {
           const label = document.createElement('div');
           label.className = 'gf-export-line-heading';
@@ -7138,7 +7194,7 @@ export function SorteoLegacyPageIsland({ root }) {
                 </div>
               </div>
               {goalkeeperPanelCollapsed ? (
-                preparationGoalkeepers.length ? <ul className="gf-keeper-names" aria-label="Arqueros definidos">{preparationGoalkeepers.map(player => <li key={playerKey(player)}>{player.has_custom_photo ? <img src={player.photo_path} alt="" /> : <span aria-hidden="true">{player.nombre.slice(0, 1)}</span>}{player.nombre}</li>)}</ul> : <p className="gf-keeper-empty">{goalkeeperSummary}</p>
+                preparationGoalkeepers.length ? <PlayerSummaryList players={preparationGoalkeepers} label="Arqueros definidos" /> : <p className="gf-keeper-empty">{goalkeeperSummary}</p>
               ) : (
                 <>
                   {selectedGoalkeepers.length > numTeams ? (
@@ -7297,9 +7353,17 @@ export function SorteoLegacyPageIsland({ root }) {
                   {!isFormationEditor ? <span>{currentMatchupName}</span> : currentMatchupName}
                 </div>
                 <div className="gf-pitch-view-tools" data-html2canvas-ignore="true">
-                  <label className="gf-pitch-strength-toggle">
-                    <input type="checkbox" checked={showLineStrength} onChange={event => setShowLineStrength(event.target.checked)} /> Mostrar fuerza por línea
-                  </label>
+                  <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
+                    <label className="gf-pitch-strength-toggle">
+                      <input type="checkbox" checked={showLineStrength} onChange={event => setShowLineStrength(event.target.checked)} /> Mostrar fuerza por línea
+                    </label>
+                    <label className="gf-pitch-strength-toggle">
+                      <input type="checkbox" checked={showTopPlayers} onChange={event => setShowTopPlayers(event.target.checked)} /> Mostrar mejores jugadores
+                    </label>
+                    <label className="gf-pitch-strength-toggle">
+                      <input type="checkbox" checked={showPerspective} onChange={event => setShowPerspective(event.target.checked)} /> Cancha 3D
+                    </label>
+                  </div>
                   {!isFormationEditor && <DrawHelp title="Intercambiar jugadores" modalOnly compact>
                     <p className="m-0">Arrastrá una tarjeta hasta un jugador del otro equipo para intercambiarlos. En móvil, mantené pulsado y llevá la tarjeta al borde para avanzar a la otra cancha. También podés tocar un jugador y después su destino.</p>
                     {generatedPots && <p className="m-0">Conviene intercambiar dentro del mismo pote o con potes vecinos. Los saltos grandes pueden desbalancear los equipos.</p>}
@@ -7457,6 +7521,7 @@ export function SorteoLegacyPageIsland({ root }) {
                         </div>
                         <div
                           className="team-formation gf-formation gf-premium-pitch gf-current-pitch text-white"
+                          data-perspective={showPerspective ? 'true' : undefined}
                           style={{ '--gf-line-capacity': Math.max(3, ...PITCH_LINES.map((role) => (linePlayers[role] || []).length)) }}
                           data-sorteo-drop-team={teamIndex}
                           onDragOver={(event) => event.preventDefault()}
@@ -7464,12 +7529,14 @@ export function SorteoLegacyPageIsland({ root }) {
                         >
 
                           {dragState && Number(dragState.teamIndex) !== teamIndex ? <span className="gf-exchange-guide pointer-events-none absolute left-2 right-12 top-2 z-30" data-html2canvas-ignore="true">Soltá sobre un jugador para intercambiar ↔</span> : null}
-                          <div className="gf-premium-pitch-markings" aria-hidden="true">
+                          {showPerspective ? (
+                            <div className="gf-perspective-surface" style={pitchSurfaces} aria-hidden="true" />
+                          ) : <div className="gf-premium-pitch-markings" aria-hidden="true">
                             <i className="gf-premium-midline" /><i className="gf-premium-circle" /><i className="gf-premium-center" />
                             <i className="gf-premium-area gf-premium-area-top" /><i className="gf-premium-area gf-premium-area-bottom" />
                             <i className="gf-premium-six gf-premium-six-top" /><i className="gf-premium-six gf-premium-six-bottom" />
                             <i className="gf-premium-goal gf-premium-goal-top" /><i className="gf-premium-goal gf-premium-goal-bottom" />
-                          </div>
+                          </div>}
                           {PITCH_LINES.map((line) => {
                             const lineList = line === 'DEF'
                               ? defenseLinePlayers(linePlayers.DEF || [], currentAssignments)
@@ -7589,6 +7656,7 @@ export function SorteoLegacyPageIsland({ root }) {
                                       && key !== String(dragState?.playerKey || '')
                                       && visibleIndex === visualInsertIndex;
                                     const gapClass = opensGapBefore ? 'gf-insert-before' : '';
+                                    const pendingSwap = mobileMoveSource?.target?.playerKey === key && !dragState;
                                     const isSwapTarget = Boolean(
                                       dragState
                                       && dragHoverTarget?.playerKey === key
@@ -7606,16 +7674,24 @@ export function SorteoLegacyPageIsland({ root }) {
                                           showSpecialty
                                           teamName={getTeamDisplayName(teamIndex)}
                                           player={player}
-                                          topPlayerRank={topPlayerRanks.get(key) ?? null}
+                                          topPlayerRank={showTopPlayers ? topPlayerRanks.get(key) ?? null : null}
                                           assignedPosition={assigned}
                                           teamSize={team.length}
                                           laneRole={assigned === 'LAT' ? 'lateral' : ''}
                                           onOpen={(event) => !dragState && !pointerDragRef.current.suppressClick && handleTouchCard(teamIndex, player, assigned, event)}
-                                          onDoubleOpen={() => !dragState && !pointerDragRef.current.suppressClick && openPlayerProfile(teamIndex, player, assigned)}
+                                          onDoubleOpen={() => {
+                                            // Mobile browsers can emit dblclick for taps on different cards after scrolling.
+                                            // handleTouchCard already checks both the player key and the tap interval.
+                                            if (!window.matchMedia('(max-width: 760px)').matches && !dragState && !pointerDragRef.current.suppressClick) {
+                                              openPlayerProfile(teamIndex, player, assigned);
+                                            }
+                                          }}
                                           draggableProps={{
                                             draggable: false,
                                             dragging: dragState?.playerKey === key,
-                                            selected: mobileMoveSource?.playerKey === key || dragState?.playerKey === key,
+                                            selected: mobileMoveSource?.playerKey === key || pendingSwap || dragState?.playerKey === key,
+                                            'aria-pressed': mobileMoveSource?.playerKey === key || pendingSwap,
+                                            'aria-label': lockedPlayerPositions[key] ? `Ver ficha de ${player.nombre}` : `Seleccionar a ${player.nombre}. Doble clic o doble toque para ver ficha`,
                                             locked: Boolean(lockedPlayerPositions[key]),
                                             swapTarget: isSwapTarget,
                                             onPointerDown: (event) => handlePlayerPointerDown(event, teamIndex, player, assigned),
@@ -7663,6 +7739,23 @@ export function SorteoLegacyPageIsland({ root }) {
                                             'data-assigned-position': assigned,
                                           }}
                                         />
+                                        {pendingSwap && (
+                                          <button
+                                            type="button"
+                                            className="gf-confirm-swap"
+                                            data-html2canvas-ignore="true"
+                                            aria-label={`Intercambiar a ${mobileMoveSource.playerName} con ${player.nombre}`}
+                                            title={`Intercambiar a ${mobileMoveSource.playerName} con ${player.nombre}`}
+                                            onClick={event => {
+                                              event.stopPropagation();
+                                              movePlayer(mobileMoveSource, teamIndex, assigned, key);
+                                            }}
+                                          >
+                                            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                              <path d="M3 7h18l-4-4m4 14H3l4 4" />
+                                            </svg>
+                                          </button>
+                                        )}
                                         {playerExchanges.some(exchange => exchange.sourceKey === key || exchange.targetKey === key) ? (
                                           <button
                                             type="button"
@@ -7734,7 +7827,7 @@ export function SorteoLegacyPageIsland({ root }) {
                           </div>
                           {reserve.length ? reserve.map(player => (
                             <div key={playerKey(player)} className="flex items-center justify-between gap-2" data-bench-player={playerKey(player)}>
-                              <span className="min-w-0 break-words text-sm font-semibold">{player.nombre}</span>
+                              <PlayerSummaryList players={[player]} label="Suplente" />
                               <button type="button" className={`${quietButtonClass} min-h-11 shrink-0`} onClick={() => changeBenchStatus(teamIndex, player, false)} data-html2canvas-ignore="true">Ingresar</button>
                             </div>
                           )) : <p className="m-0 text-xs text-[#526b62]">Sin suplentes</p>}
@@ -8178,7 +8271,9 @@ export function SorteoLegacyPageIsland({ root }) {
               );
             })}
           </div>
-          {!isFormationEditor ? <p className="gf-tap-hint" role="status">{mobileMoveSource.playerName} seleccionado — tocá un jugador del otro equipo para intercambiar.</p> : null}
+          {!isFormationEditor ? <p className="gf-tap-hint" role="status">{mobileMoveSource.target
+            ? `Tocá el ícono para intercambiar a ${mobileMoveSource.playerName} con ${mobileMoveSource.target.playerName}.`
+            : `${mobileMoveSource.playerName} seleccionado. Tocá otro jugador o volvé a tocarlo para deseleccionar.`}</p> : null}
           {renderExchangeTargets(mobileMoveSource)}
         </div>
       ) : null}

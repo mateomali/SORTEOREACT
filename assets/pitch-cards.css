@@ -117,6 +117,18 @@
 
 @layer properties {
 /* Shared current field surface: Sorteo, Inicio and Formaciones. */
+.team-formation.gf-current-pitch[data-perspective] {
+  background: #021514 !important;
+}
+.team-formation.gf-current-pitch[data-perspective]::before { content: none !important; }
+.sorteo-react-page .gf-premium-team .gf-premium-head > .gf-premium-score {
+  background: #031b19 !important;
+  border-color: #278b83 !important;
+}
+.sorteo-react-page .gf-premium-team .gf-premium-score strong { color: #fff !important; }
+.sorteo-react-page .gf-premium-pitch[data-perspective] .gf-player-card:not([data-pitch-selected]):not([data-sorteo-swap-target]) {
+  border-color: transparent !important;
+}
 .team-formation.gf-current-pitch {
   --gf-gutter: 0px !important; display: grid !important; grid-template-rows: repeat(4, minmax(0, 1fr)) !important;
   width: 100% !important; min-width: 0 !important; min-height: 0 !important; height: auto !important; aspect-ratio: auto !important;
@@ -863,7 +875,10 @@ body.page-sorteo-legacy .sorteo-react-page .gf-premium-team .gf-player-card:has(
 .gf-specialty-details > span { display: flex; justify-content: space-between; gap: 3px; }
 .gf-specialty-details > span:first-child { color: var(--sorteo-card-text); }
 
-.sorteo-teams-scroller[data-dragging=false] .gf-player-card:is(:focus-visible,[data-pitch-selected=true]) .gf-specialty-details { display: grid; }
+.sorteo-teams-scroller[data-dragging=false] .gf-player-card:focus-visible .gf-specialty-details { display: grid; }
+@media (hover:none) {
+  .sorteo-teams-scroller[data-dragging=false] .gf-premium-line:not(:has(.gf-confirm-swap)) .gf-player-card[data-pitch-selected=true] .gf-specialty-details { display: grid; }
+}
 @media (hover:hover) {
   .sorteo-teams-scroller[data-dragging=false] .gf-player-card:hover .gf-specialty-details { display: grid; }
 }

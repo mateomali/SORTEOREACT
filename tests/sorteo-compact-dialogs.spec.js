@@ -4,11 +4,20 @@ const policy = fs.readFileSync('assets/player-rating-policy.json','utf8');
 for (const invitationMode of [false,true]) test(`compact dialogs and equal pitches, invitation=${invitationMode}`, async ({ page }) => {
   test.setTimeout(60000);page.setDefaultTimeout(10000);
   const roles=['ARQ','DEF','DEF','MED','MED','DEL','DEL'];
-  const teams=[0,1,2].map(t => roles.map((positions,i)=>({ id:t*7+i+1, name: t === 1 ? `Jugador de nombre largo ${i+1}` : `Jugador ${t*7+i+1}`, positions, assigned_position:positions, skill:4 })));
+  await page.route('**/uploads/players/summary.png', route => route.fulfill({path:'assets/players/default-player-silhouette.png'}));
+  const teams=[0,1,2].map(t => roles.map((positions,i)=>({ id:t*7+i+1, photo_path:t===0 && [1,6].includes(i) ? 'uploads/players/summary.png' : '', name: t === 1 ? `Jugador de nombre largo ${i+1}` : `Jugador ${t*7+i+1}`, positions, assigned_position:positions, skill:4 })));
   const payload={ players:teams.flat(), initialTeams:teams, numTeams:3, matchId:42, invitationMode, maxTeamSubstitutes: invitationMode ? 1 : undefined, invitationUrl: invitationMode ? '' : 'i.php?fixture', communityPlayers:teams.flat().map(player=>({id:player.id,name:player.name})), savedGoalkeeperIds:['1','8','15'], separatedPairs:[['2','9','16'],['3','10']], links:{} };
   await page.route('**/__compact', route=>route.fulfill({ contentType:'text/html',body:`<html><head><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/assets/tailwind.css"></head><body class="page-sorteo-legacy sorteo-page"><main class="content"><script src="/assets/player-rating.js"></script><script type="application/json" data-player-rating-policy>${policy}</script><div data-react-root data-react-island="sorteo_legacy_page" data-payload='${JSON.stringify(payload)}'></div></main><script type="module" src="/assets/react/react-app.js"></script></body></html>` }));
   await page.setViewportSize({width:390,height:844});
   await page.goto('http://127.0.0.1:8000/__compact');
+  const summaries = page.locator('.gf-restriction-summary ul');
+  await expect(summaries).toHaveCount(2);
+  await expect(summaries.first().locator('li')).toHaveCount(3);
+  await expect(summaries.last().locator('li')).toHaveCount(2);
+  await expect(summaries.first()).toContainText('Jugador 16');
+  await expect(summaries.first().locator('img')).toHaveCount(3);
+  await expect(summaries.first().locator('img[src="uploads/players/summary.png"]')).toBeVisible();
+  await expect(page.locator('.gf-restriction-summary .gf-remove-restriction')).toHaveCount(2);
   if (!invitationMode) {
     const copyButton = page.getByRole('button', { name: 'Copiar enlace de invitación', exact: true });
     await expect(page.getByLabel('Enlace de invitación', { exact: true })).toBeHidden();
@@ -185,10 +194,9 @@ for (const invitationMode of [false,true]) test(`compact dialogs and equal pitch
   await expect(rules.locator('li')).toHaveCount(1);
   await rules.getByRole('button',{name:'Cerrar Estos jugadores no pueden jugar juntos',exact:true}).click();
   await expect(page.getByRole('button',{name:'Ver restricciones (1)',exact:true})).toBeVisible();
-  await page.getByRole('button',{name:'Ver restricciones (1)',exact:true}).click();
-  await rules.getByRole('button',{name:/Quitar separaci/}).click();
-  await rules.getByRole('button',{name:'Cerrar Estos jugadores no pueden jugar juntos',exact:true}).click();
+  await page.getByRole('button',{name:/Quitar grupo de/}).click();
   await expect(page.getByRole('button',{name:/Ver restricciones/})).toHaveCount(0);
+  await expect(summaries).toHaveCount(0);
   for(const width of [320,390,760,1440]) {
     await page.setViewportSize({width,height:950});
     const pitches=await page.locator('[data-sorteo-team-card] .team-formation').evaluateAll(nodes=>nodes.map(n=>({width:n.getBoundingClientRect().width,height:n.getBoundingClientRect().height})));
@@ -221,6 +229,8 @@ for (const invitationMode of [false,true]) test(`compact dialogs and equal pitch
     await pickerBench.getByRole('button',{name:new RegExp(`^${name} `)}).click();
     await expect(pickerBench).toBeHidden();
     await expect(bench).toContainText(name);
+    await expect(bench.locator('[data-bench-player] img').first()).toBeVisible();
+    await expect(bench.locator('[data-bench-player]').filter({hasText:name}).locator('.gf-player-summary li')).toBeVisible();
   }
   await expect(bench).toContainText(`${limit}/${limit}`);
   await expect(addReserve).toBeDisabled();
