@@ -19,7 +19,9 @@ async function generateWithSeed(page, seed) {
   await page.locator('#login-admin').evaluate((node) => { node.open = true; });
   await page.locator('#adminPassword').fill(process.env.GOODFELLAS_ADMIN_PASSWORD || 'Goodfellas2026');
   await page.getByRole('button', { name: /Entrar como admin|Ingresar/i }).click();
+  await expect(page.locator('#generateTeamsButton')).toBeEnabled();
   await page.evaluate((nextSeed) => {
+    localStorage.removeItem('goodfellas:draw-history:188');
     let state = nextSeed >>> 0;
     Math.random = () => {
       state = (state + 0x6d2b79f5) >>> 0;

@@ -25413,7 +25413,7 @@ body.page-sorteo-legacy .gf-draw-workflow .gf-generate-actions {
   border-top: 1px solid #e1e7e2;
   gap: 12px;
 }
-body.page-sorteo-legacy .gf-draw-workflow #generateTeamsButton {
+body.page-sorteo-legacy .gf-draw-workflow:not(.gf-draw-interface) #generateTeamsButton {
   min-height: 48px;
   padding-inline: 24px;
   background: #204735 !important;
@@ -25424,7 +25424,7 @@ body.page-sorteo-legacy .gf-draw-workflow #generateTeamsButton {
   font-weight: 700;
   box-shadow: none;
 }
-body.page-sorteo-legacy .gf-draw-workflow #generateTeamsButton:hover:not(:disabled) { background: #102c20 !important; }
+body.page-sorteo-legacy .gf-draw-workflow:not(.gf-draw-interface) #generateTeamsButton:hover:not(:disabled) { background: #102c20 !important; }
 body.page-sorteo-legacy .gf-draw-workflow #generateTeamsButton:disabled { opacity: .55; }
 body.page-sorteo-legacy .gf-draw-workflow #generateTeamsButton svg { color: inherit !important; }
 body.page-sorteo-legacy .gf-draw-workflow :is(button, select, input):focus-visible { outline: 2px solid #237343; outline-offset: 3px; }
@@ -25965,7 +25965,6 @@ html body .gf-draw-interface [data-draw-status] {
   display: inline-flex;
   min-height: 44px;
   align-items: center;
-  color: var(--draw-action) !important;
   -webkit-text-fill-color: currentColor !important;
   font-size: 13px;
   font-weight: 650;
@@ -26046,20 +26045,21 @@ html body .gf-draw-interface #generateTeamsButton {
 /* Outlined controls and disclosures are visually distinct from content and from the primary action. */
 .sorteo-react-page.gf-draw-interface .gf-button {
   min-height: 44px !important;
-  border-radius: 6px !important;
+  border-radius: 10px !important;
+  font-family: inherit;
   font-size: 13px !important;
-  font-weight: 650 !important;
+  font-weight: 600 !important;
   line-height: 1.3;
   box-shadow: none !important;
 }
-html body .sorteo-react-page.gf-draw-interface :is(.gf-button-quiet, .gf-button-secondary) {
-  border: 1px solid var(--draw-control) !important;
-  background: var(--draw-surface) !important;
-  color: var(--draw-ink) !important;
+html body .sorteo-react-page.gf-draw-interface :is(.gf-button-quiet, .gf-button-secondary, .gf-draw-close, .draw-help-trigger) {
+  border: 1px solid var(--draw-button-border) !important;
+  background: var(--draw-button-fill) !important;
+  color: var(--draw-button-ink) !important;
   -webkit-text-fill-color: currentColor !important;
 }
-html body .sorteo-react-page.gf-draw-interface :is(.gf-button-quiet, .gf-button-secondary):hover {
-  background: var(--draw-hover) !important;
+html body .sorteo-react-page.gf-draw-interface :is(.gf-button-quiet, .gf-button-secondary, .gf-draw-close, .draw-help-trigger):hover:not(:disabled) {
+  background: var(--draw-button-hover) !important;
 }
 html body .sorteo-react-page.gf-draw-interface .gf-button-primary {
   border: 1px solid var(--draw-action) !important;
@@ -26067,13 +26067,12 @@ html body .sorteo-react-page.gf-draw-interface .gf-button-primary {
   color: #fff !important;
   -webkit-text-fill-color: currentColor !important;
 }
-html body .sorteo-react-page.gf-draw-interface .gf-button-primary:hover { background: var(--draw-action-hover) !important; }
+html body .sorteo-react-page.gf-draw-interface .gf-button-primary:hover:not(:disabled) { background: var(--draw-action-hover) !important; }
 .gf-draw-interface .gf-button:disabled { cursor: not-allowed; opacity: .55; }
 .gf-draw-interface :is(button, summary, a, select, input):focus-visible {
   outline: 2px solid var(--draw-action);
   outline-offset: 2px;
 }
-html body .gf-draw-interface .gf-draw-back { padding-inline: 0 !important; border-color: transparent !important; }
 .gf-draw-interface .gf-draw-back:hover span { text-decoration: underline; }
 .gf-draw-interface :is(.gf-scoring-settings, .gf-generation-panel, .gf-draw-team-controls, .gf-team-tactics) select {
   max-width: 100%;
@@ -26260,12 +26259,12 @@ html body .gf-draw-interface .gf-draw-preparation-column .gf-separation-settings
 .gf-draw-interface .gf-draw-preparation-tools:empty { display: none; }
 
 html body .gf-draw-interface :is(.gf-roster-summary-button, .gf-draw-disclosure) {
-  background: #f7f9f7;
+  background: var(--draw-button-fill);
   color: var(--draw-action);
 }
 
 html body .gf-draw-interface :is(.gf-roster-summary-button, .gf-draw-disclosure):hover {
-  background: var(--draw-hover);
+  background: var(--draw-button-hover);
 }
 
 html body .gf-draw-interface .gf-generation-panel { border-radius: 12px; }
@@ -26299,19 +26298,18 @@ html body .gf-draw-interface #generateTeamsButton { margin-inline-start: 0; }
   background: var(--draw-surface);
 }
 
-html body .sorteo-react-page.gf-draw-interface .gf-button-secondary {
-  border-color: var(--draw-control) !important;
-  background: var(--draw-hover) !important;
+.sorteo-react-page.gf-draw-interface .gf-button-secondary {
+  --draw-button-fill: #f6e7cc;
+  --draw-button-hover: #eed7ae;
+  --draw-button-border: #9b793f;
+  --draw-button-ink: #684215;
 }
 
-html body .sorteo-react-page.gf-draw-interface .gf-button-secondary:hover {
-  background: #dce8df !important;
-}
-
-html body .sorteo-react-page.gf-draw-interface button[aria-pressed=true].gf-button {
-  border-color: var(--draw-action) !important;
-  background: #dcebe1 !important;
-  color: var(--draw-action) !important;
+html body .sorteo-react-page.gf-draw-interface button.gf-button[aria-pressed=true] {
+  --draw-button-fill: var(--primary);
+  --draw-button-hover: var(--draw-action);
+  --draw-button-border: var(--primary);
+  color: white !important;
 }
 
 @media (min-width: 1000px) {
@@ -26361,24 +26359,25 @@ html body .sorteo-react-page.gf-draw-interface button[aria-pressed=true].gf-butt
   gap: 8px;
   min-height: 52px;
   padding: 8px 10px;
-  border: 1px solid var(--draw-line);
+  border: 1px solid var(--draw-stage-line);
   border-radius: 8px;
-  background: white;
-  color: var(--draw-ink);
+  background: var(--draw-stage-wash);
+  color: var(--draw-stage-accent);
   font-size: 13px;
   font-weight: 650;
   line-height: 1.25;
 }
 
 .gf-draw-interface .gf-draw-section-nav [aria-current="step"] {
-  border-color: var(--draw-action);
-  background: #e5efe8;
+  border-color: var(--draw-stage-accent);
+  background: var(--draw-stage-accent);
+  color: white;
 }
+.gf-draw-interface .gf-draw-section-nav a:not([aria-current="step"]):hover { background: var(--draw-stage-chip); }
+.gf-draw-interface .gf-draw-section-nav a[aria-current="step"]:hover { background: var(--draw-stage-accent); }
 
 .gf-draw-interface .gf-draw-section-nav .gf-draw-nav-pending {
   border-style: dashed;
-  background: var(--draw-canvas);
-  color: var(--draw-muted);
 }
 
 .gf-draw-interface .gf-draw-nav-marker {
@@ -26387,13 +26386,12 @@ html body .sorteo-react-page.gf-draw-interface button[aria-pressed=true].gf-butt
   height: 24px;
   place-items: center;
   border-radius: 50%;
-  background: #eef2ee;
+  background: var(--draw-stage-chip);
   font-size: 12px;
 }
 
 .gf-draw-interface [aria-current="step"] .gf-draw-nav-marker {
-  background: var(--draw-action);
-  color: white;
+  color: var(--draw-stage-accent);
 }
 
 .gf-draw-interface .gf-draw-section-nav svg { width: 14px; height: 14px; }
@@ -26404,13 +26402,17 @@ html body .sorteo-react-page.gf-draw-interface button[aria-pressed=true].gf-butt
   font-size: 11px;
   font-weight: 500;
 }
+html body .gf-draw-interface .gf-draw-section-nav [aria-current="step"] small {
+  color: var(--draw-stage-chip) !important;
+  -webkit-text-fill-color: currentColor !important;
+}
 
 html body .gf-draw-interface .gf-draw-stage:is(.gf-draw-preparation-column, .gf-generation-panel, #equipos-generados, #download-controls) {
   align-content: start;
   gap: 16px !important;
   min-width: 0;
   padding: var(--draw-pad) !important;
-  border: 1px solid #b6c5ba !important;
+  border: 1px solid var(--draw-stage-line) !important;
   border-radius: 12px;
   background: var(--draw-surface) !important;
   box-shadow: 0 2px 4px rgb(23 36 30 / .055) !important;
@@ -26420,14 +26422,14 @@ html body .gf-draw-interface .gf-draw-stage-header {
   gap: 10px;
   margin: calc(-1 * var(--draw-pad)) calc(-1 * var(--draw-pad)) 0;
   padding: 14px var(--draw-pad);
-  border-bottom: 1px solid var(--draw-line);
+  border-bottom: 1px solid var(--draw-stage-line);
   border-radius: 11px 11px 0 0;
-  background: #f6f8f6;
+  background: var(--draw-stage-wash);
 }
 
-html body .gf-draw-interface .gf-draw-stage[data-draw-current=true] { border-color: var(--draw-action) !important; }
-.gf-draw-interface [data-draw-current=true] .gf-draw-stage-header { background: #e5efe8; }
-.gf-draw-interface [data-draw-current=true] .gf-draw-stage-icon { background: var(--draw-action); color: white; }
+html body .gf-draw-interface .gf-draw-stage[data-draw-current=true] { border-color: var(--draw-stage-accent) !important; }
+html body .gf-draw-interface [data-draw-current=true] .gf-draw-stage-header { background: var(--draw-stage-chip); }
+.gf-draw-interface [data-draw-current=true] .gf-draw-stage-icon { background: var(--draw-stage-accent); color: white; }
 
 .gf-draw-interface .gf-draw-stage-title {
   display: grid;
@@ -26443,15 +26445,15 @@ html body .gf-draw-interface .gf-draw-stage[data-draw-current=true] { border-col
   height: 44px;
   place-items: center;
   border-radius: 9px;
-  background: #e5efe8;
-  color: var(--draw-action);
+  background: var(--draw-stage-chip);
+  color: var(--draw-stage-accent);
 }
 
 .gf-draw-interface .gf-draw-stage-icon svg { width: 23px; height: 23px; }
 .gf-draw-interface .gf-draw-stage-step {
   display: block;
   margin-bottom: 2px;
-  color: var(--draw-muted);
+  color: var(--draw-stage-accent);
   font-size: 12px;
   font-weight: 650;
 }
@@ -26531,27 +26533,7 @@ html body .sorteo-react-page.gf-draw-interface .gf-draw-close {
   width: 44px;
   min-width: 44px;
   padding: 0 !important;
-  border: 1px solid var(--draw-control) !important;
-  border-radius: 6px;
-  background: white !important;
-  color: var(--draw-ink) !important;
-}
-
-html body .sorteo-react-page.gf-draw-interface :is(.gf-button-quiet, .gf-button-secondary, .gf-draw-close, .draw-help-trigger) {
-  box-shadow: 0 1px 1px rgb(23 36 30 / .14) !important;
-}
-
-html body .sorteo-react-page.gf-draw-interface .gf-button-secondary {
-  background: #e2eee6 !important;
-  color: #133d2b !important;
-}
-
-html body .sorteo-react-page.gf-draw-interface :is(.gf-draw-close, .draw-help-trigger):hover {
-  background: var(--draw-hover) !important;
-}
-
-html body .sorteo-react-page.gf-draw-interface .draw-help-trigger {
-  border-color: var(--draw-control) !important;
+  border-radius: 10px;
 }
 
 .gf-draw-interface .gf-scoring-panel > .gf-draw-disclosure {
@@ -26570,10 +26552,8 @@ html body .sorteo-react-page.gf-draw-interface .draw-help-trigger {
 /* Draw workspace tokens and compact layout. Pitch geometry has its own rules. */
 .sorteo-react-page.gf-draw-interface {
   --primary: #073D30;
-  --primary-light: #116149;
   --action: #087F5B;
-  --accent: #C6F64B;
-  --background: #F3F6F5;
+  --background: #F4F2EE;
   --surface: #FFFFFF;
   --text: #172B25;
   --muted: #64746E;
@@ -26586,11 +26566,40 @@ html body .sorteo-react-page.gf-draw-interface .draw-help-trigger {
   --draw-surface: var(--surface);
   --draw-canvas: var(--background);
   --draw-action: var(--primary);
-  --draw-action-hover: var(--primary-light);
+  --draw-action-hover: var(--action);
+  --draw-button-fill: #e6edf5;
+  --draw-button-hover: #d4e2f1;
+  --draw-button-border: #7388a1;
+  --draw-button-ink: #254363;
   --draw-pad: 16px;
-  font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
   padding: 12px;
   gap: 16px;
+}
+
+/* Keep stage colors consistent between navigation and panels. */
+.gf-draw-interface :is(.gf-draw-preparation-column, .gf-draw-section-nav > :nth-child(1)) {
+  --draw-stage-accent: #236451;
+  --draw-stage-wash: #eaf5ef;
+  --draw-stage-chip: #d3ebe0;
+  --draw-stage-line: #9fc0b1;
+}
+.gf-draw-interface :is(#configuracion-sorteo, .gf-draw-section-nav > :nth-child(2)) {
+  --draw-stage-accent: #254e87;
+  --draw-stage-wash: #edf3fb;
+  --draw-stage-chip: #dce8f9;
+  --draw-stage-line: #a4b9d5;
+}
+.gf-draw-interface :is(#equipos-generados, .gf-draw-section-nav > :nth-child(3)) {
+  --draw-stage-accent: #64437c;
+  --draw-stage-wash: #f4edf8;
+  --draw-stage-chip: #ebddf2;
+  --draw-stage-line: #bea9ca;
+}
+.gf-draw-interface :is(#download-controls, .gf-draw-section-nav > :nth-child(4)) {
+  --draw-stage-accent: #80541d;
+  --draw-stage-wash: #faf1e4;
+  --draw-stage-chip: #f2e1c7;
+  --draw-stage-line: #c8ae87;
 }
 
 html body.page-draw-workspace .app-shell > header {
@@ -26605,16 +26614,19 @@ html body.page-draw-workspace .app-shell > header {
   margin: 0;
 }
 
-html body.page-sorteo-legacy .gf-draw-interface .gf-flow-intro { gap: 8px; padding: 12px 16px; }
+html body.page-sorteo-legacy .gf-draw-interface .gf-flow-intro {
+  gap: 8px;
+  padding: 12px 16px;
+  background: linear-gradient(110deg, #fff 38%, #f0f5fc 100%);
+  border-color: #cbd6e4;
+}
 .gf-draw-interface .gf-draw-header-tools { padding-bottom: 0; border: none; }
 html body.page-sorteo-legacy .gf-draw-interface .gf-heading-row h1,
 .gf-draw-interface [data-invitation-summary] h1 { font-size: clamp(25px, 3vw, 32px); font-weight: 750; letter-spacing: -.035em; }
 .gf-draw-interface .gf-heading-row p { margin: 2px 0 0; }
 .gf-draw-interface .gf-draw-section-nav { gap: 6px; }
 .gf-draw-interface .gf-draw-section-nav :is(a, .gf-draw-nav-pending) { min-height: 44px; padding-block: 4px; border-radius: 10px; }
-.gf-draw-interface .gf-draw-section-nav [data-step-state=complete] .gf-draw-nav-marker { color: var(--primary); background: #deede4; }
-.gf-draw-interface .gf-draw-section-nav [data-step-state=available] { border-color: var(--draw-control); }
-.gf-draw-interface .gf-draw-section-nav [aria-current=step] .gf-draw-nav-marker { color: var(--primary); background: var(--accent); }
+.gf-draw-interface .gf-draw-section-nav a[aria-current="step"]:focus-visible { outline-color: white; }
 
 .gf-draw-interface .gf-draw-more { position: relative; }
 .gf-draw-interface .gf-draw-more > summary { list-style: none; cursor: pointer; }
@@ -26711,10 +26723,11 @@ html body .gf-draw-interface .gf-draw-preparation-column :is(.gf-goalkeeper-prep
   padding: 4px 8px;
   border: 1px solid var(--draw-control);
   border-radius: 8px;
-  background: white;
+  background: var(--draw-button-fill);
   cursor: pointer;
   list-style: none;
 }
+.gf-roster-health summary:hover { background: var(--draw-button-hover); }
 .gf-roster-health summary::-webkit-details-marker { display: none; }
 .gf-roster-health summary::after { content: '⌄'; }
 .gf-roster-health[open] { display: contents; }
@@ -26735,7 +26748,7 @@ html body .gf-draw-interface .gf-draw-preparation-column :is(.gf-goalkeeper-prep
   padding: 8px;
   border: 1px solid var(--draw-line);
   border-radius: 10px;
-  background: var(--background);
+  background: var(--draw-stage-wash);
 }
 .gf-shirt-control:focus-within { border-color: var(--action); }
 .gf-shirt-icon { display: grid; flex: 0 0 32px; width: 32px; height: 32px; place-items: center; }
@@ -26747,8 +26760,6 @@ html body .sorteo-react-page.gf-draw-interface #generateTeamsButton {
   font-size: 15px !important;
   border-radius: 10px !important;
 }
-html body .sorteo-react-page.gf-draw-interface #generateTeamsButton.gf-button-primary { background: var(--action) !important; border-color: var(--action) !important; }
-html body .sorteo-react-page.gf-draw-interface #generateTeamsButton.gf-button-primary:hover:not(:disabled) { background: var(--primary-light) !important; }
 .gf-draw-interface :is(button.gf-button, a, summary, select) {
   transition: color 170ms ease, border-color 170ms ease, background-color 170ms ease;
 }
@@ -26801,6 +26812,13 @@ html body .sorteo-react-page.gf-draw-interface #generateTeamsButton.gf-button-pr
   .gf-roster-toolbar > span { grid-column: 1 / -1; }
   .gf-roster-row { gap: 6px; }
   .gf-roster-row-actions { flex-direction: column; }
+}
+@media (min-width: 360px) and (max-width: 760px) {
+  .gf-draw-admin.gf-draw-interface .gf-draw-header-tools:has(.gf-draw-more) {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .gf-draw-admin.gf-draw-interface .gf-draw-header-actions:has(.gf-draw-more) { justify-content: flex-end; }
+  .gf-draw-interface .gf-draw-more > div { inset-inline: auto 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   .gf-draw-interface *, .gf-draw-interface *::before, .gf-draw-interface *::after {

@@ -5,7 +5,7 @@ const base = process.env.BASE_URL || 'http://127.0.0.1:8000';
 const policy = readFileSync('assets/player-rating-policy.json', 'utf8');
 const screenshots = '.tmp/sorteo-redisenio';
 
-async function openWorkspace(page, numTeams) {
+async function openWorkspace(page, numTeams, overrides = {}) {
   const roles = ['ARQ', 'DEF', 'DEF', 'MED', 'DEL'];
   const players = Array.from({ length: numTeams * roles.length }, (_, index) => ({
     id: index + 1,
@@ -19,6 +19,7 @@ async function openWorkspace(page, numTeams) {
     savedGoalkeeperIds: players.filter(player => player.positions === 'ARQ').map(player => String(player.id)),
     match: { title: 'Fecha de prueba', matchDate: '27/12/2026' },
     links: { finish: 'finalizar_partido.php?match_id=987654' },
+    ...overrides,
   };
   await page.route('**/__draw_workspace', route => route.fulfill({
     contentType: 'text/html; charset=utf-8',
@@ -27,6 +28,114 @@ async function openWorkspace(page, numTeams) {
   await page.goto(`${base}/__draw_workspace`);
   await expect(page.locator('#generateTeamsButton')).toBeEnabled();
 }
+
+function teamMembership(page) {
+  return page.locator('[data-sorteo-team-card]').evaluateAll(cards => cards.map(card =>
+    Array.from(card.querySelectorAll('[data-sorteo-drag-player]'), player => player.dataset.playerKey).sort().join(',')
+  ).sort());
+}
+
+test('redraws keep different team memberships and respect restrictions after reload', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openWorkspace(page, 2, { separatedPairs: [['2', '7']] });
+  const compositions = [];
+  const generate = page.getByRole('button', { name: 'Generar equipos desde barra inferior' });
+  const redraw = page.getByRole('button', { name: 'Volver a sortear', exact: true });
+  const assertFreshDraw = async () => {
+    await expect.poll(async () => {
+      const membership = await teamMembership(page);
+      return membership.length === 2 && !compositions.includes(membership.join('|'));
+    }).toBe(true);
+    const membership = await teamMembership(page);
+    const teams = membership.map(team => team.split(','));
+    expect(teams.every(team => team.length === 5 && team.filter(id => ['1', '6'].includes(id)).length === 1)).toBe(true);
+    expect(teams.some(team => team.includes('2') && team.includes('7'))).toBe(false);
+    compositions.push(membership.join('|'));
+  };
+
+  await generate.click();
+  await assertFreshDraw();
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    page.once('dialog', dialog => dialog.accept());
+    await redraw.click();
+    await assertFreshDraw();
+  }
+  await page.reload();
+  await generate.click();
+  await assertFreshDraw();
+});
+
+test('a redraw preserves the current teams and attempt when there is no other valid split', async ({ page }) => {
+  const separatedPairs = [1, 2, 3, 4, 5].flatMap(left => [6, 7, 8, 9, 10].map(right => [left, right]));
+  await openWorkspace(page, 2, { separatedPairs });
+  const generate = page.locator('#generateTeamsButton');
+  await generate.click();
+  await expect(page.locator('.team-formation')).toHaveCount(2);
+  const membership = await teamMembership(page);
+  const attemptLabel = await generate.textContent();
+  page.once('dialog', dialog => dialog.accept());
+  await generate.click();
+  await expect(page.getByText(/No se encontró otro reparto válido respetando/)).toBeVisible();
+  expect(await teamMembership(page)).toEqual(membership);
+  await expect(generate).toHaveText(attemptLabel);
+});
+
+test('draw controls inherit site typography and have distinct button surfaces', async ({ page }) => {
+  await openWorkspace(page, 2);
+  const generate = page.locator('#generateTeamsButton');
+  const roster = page.getByRole('button', { name: 'Ver 10 jugadores seleccionados' });
+  const siteFont = await page.locator('body').evaluate(node => getComputedStyle(node).fontFamily);
+
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(generate).toHaveCSS('font-family', siteFont);
+    await expect(roster).toHaveCSS('font-family', siteFont);
+    await expect(generate).toHaveCSS('background-color', 'rgb(7, 61, 48)');
+    await expect(roster).toHaveCSS('background-color', 'rgb(230, 237, 245)');
+    await expect(page.locator('.gf-draw-section-nav [aria-current=step]')).toHaveCSS('color', 'rgb(255, 255, 255)');
+    await expect(page.locator('#gf-draw-current-step')).toHaveCSS('color', 'rgb(220, 232, 249)');
+    const steps = page.locator('.gf-draw-section-nav > *');
+    const stepColors = await steps.evaluateAll(nodes => nodes.map(node => getComputedStyle(node).backgroundColor));
+    expect(new Set(stepColors).size).toBe(4);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await page.screenshot({ path: `${screenshots}/controles-${width}.png` });
+  }
+});
+
+test('all four navigation links reach their sections before and after the draw', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openWorkspace(page, 2);
+  const navigation = page.getByRole('navigation', { name: 'Secciones del sorteo' });
+  const sections = [
+    ['Preparación', 'preparacion-sorteo'],
+    ['Configuración', 'configuracion-sorteo'],
+    ['Equipos', 'equipos-generados'],
+    ['Guardar y compartir', 'download-controls'],
+  ];
+
+  for (const [label, id] of sections) {
+    await navigation.getByRole('link', { name: label, exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`#${id}$`));
+    await expect(page.locator(`#${id}`)).toBeFocused();
+    await expect(page.locator(`#${id}`).getByRole('heading', { level: 2 })).toBeInViewport();
+  }
+  await expect(page.locator('#download-controls')).toContainText('Disponible después del sorteo.');
+  await expect(page.locator('#download-controls').getByText('Exportar', { exact: true })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Generar equipos desde barra inferior' }).click();
+  await expect(page.locator('.team-formation')).toHaveCount(2);
+  await expect(page.locator('#configuracion-sorteo')).toBeHidden();
+  await navigation.getByRole('link', { name: 'Configuración', exact: true }).click();
+  await expect(page.locator('#configuracion-sorteo')).toBeFocused();
+  await page.getByRole('button', { name: 'Contraer preparación', exact: true }).click();
+  await expect(page.locator('#gf-preparation-content')).toBeHidden();
+  await navigation.getByRole('link', { name: 'Preparación', exact: true }).click();
+  await expect(page.locator('#gf-preparation-content')).toBeVisible();
+  await expect(page.locator('#preparacion-sorteo')).toBeFocused();
+  await navigation.getByRole('link', { name: 'Guardar y compartir', exact: true }).click();
+  await expect(page.locator('#download-controls')).toBeFocused();
+  await expect(page.locator('#download-controls').getByText('Exportar', { exact: true })).toBeAttached();
+});
 
 test('roster search, fitness control and setup remain usable on mobile', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -83,6 +192,8 @@ for (const numTeams of [2, 3, 4]) {
     await openWorkspace(page, numTeams);
     await page.getByRole('button', { name: 'Generar equipos desde barra inferior' }).click();
     await expect(page.locator('.team-formation')).toHaveCount(numTeams, { timeout: 120000 });
+    await expect(page.locator('#equipos-generados .gf-draw-stage-header').first()).toHaveCSS('background-color', 'rgb(235, 221, 242)');
+    await expect(page.locator('#download-controls .gf-draw-stage-header').first()).toHaveCSS('background-color', 'rgb(250, 241, 228)');
     await expect(page.locator('#configuracion-sorteo')).toBeHidden();
     await page.getByRole('button', { name: 'Editar preparación y configuración' }).click();
     await expect(page.locator('#configuracion-sorteo')).toBeVisible();

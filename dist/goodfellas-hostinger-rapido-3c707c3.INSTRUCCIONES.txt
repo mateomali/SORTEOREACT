@@ -1,0 +1,22 @@
+Actualizacion parcial de Goodfellas para Hostinger
+
+Base: 49cd3e3a6a4a6ead3f7ca75d5fc9a9f6a750a750
+Commit: 3c707c3fe446118d0a5bcf49d8fab4c9d4174c24
+
+Aplicar sobre la instalacion que ya tiene la version base. Hacer un respaldo y extraer el ZIP en la carpeta donde esta index.php, sobrescribiendo los archivos incluidos. Conservar config.php, la base de datos, uploads y los archivos existentes. No requiere importar SQL.
+
+Archivos incluidos
+assets/pitch-cards.css
+assets/react/react-ConfigPageIsland-DyS5I1Vd.js
+assets/react/react-PublicFormationCardsIsland-9odxccPf.js
+assets/react/react-SorteoLegacyPageIsland-aHZtsekw.js
+assets/react/react-app.js
+assets/tailwind.css
+configuracion.php
+finalizar_partido.php
+guardar_sorteo.php
+includes/header.php
+lib/admin_config.php
+lib/community_proposals.php
+lib/repository.php
+sorteo_legacy_csv.php

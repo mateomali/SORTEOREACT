@@ -1,4 +1,5 @@
 import { startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { toJpeg } from 'html-to-image';
 import { DrawPotsEditor } from './DrawPotsEditor';
 import { DrawHelp } from './DrawHelp';
@@ -725,6 +726,16 @@ function drawSignature(teams) {
     .map((team) => team.map(playerKey).sort().join(','))
     .sort()
     .join('|');
+}
+
+function readDrawHistory(storageKey) {
+  if (!storageKey) return [];
+  try {
+    const history = JSON.parse(window.localStorage.getItem(storageKey) || '[]');
+    return Array.isArray(history) ? history.filter(signature => typeof signature === 'string' && signature) : [];
+  } catch {
+    return [];
+  }
 }
 
 function persistedLineupSnapshot(teams, benches, assignments, colors) {
@@ -4273,7 +4284,10 @@ export function SorteoLegacyPageIsland({ root }) {
   const [lockedPlayerPositions, setLockedPlayerPositions] = useState({});
   const [drawVariants, setDrawVariants] = useState({});
   const [activeFormationVariants, setActiveFormationVariants] = useState({});
-  const seenDrawSignatures = useRef(new Set(payload.savedDrawSignature ? [payload.savedDrawSignature] : []));
+  const drawHistoryKey = lockedMatch && !payload.invitationMode && !isFormationEditor
+    ? `goodfellas:draw-history:${payload.matchId}`
+    : '';
+  const seenDrawSignatures = useRef(new Set());
   const teamsContainerRef = useRef(null);
   const teamsFocusRef = useRef(null);
   const teamsScrollerRef = useRef(null);
@@ -4700,8 +4714,9 @@ export function SorteoLegacyPageIsland({ root }) {
     await advanceGenerationStage('Preparando arqueros');
     try {
       await advanceGenerationStage(pots ? 'Repartiendo potes y compensando fuerza' : 'Repartiendo platinum');
-      const avoidSignatures = new Set(seenDrawSignatures.current);
-      if (teams) avoidSignatures.add(drawSignature(teams));
+      const avoidSignatures = new Set([...seenDrawSignatures.current, ...readDrawHistory(drawHistoryKey)]);
+      if (savedRosterSignature.current) avoidSignatures.add(savedRosterSignature.current);
+      if (teams) avoidSignatures.add(drawSignature(teams.map((team, index) => [...team, ...(benches[index] || [])])));
       let result = null;
       const yieldToUi = createGenerationClock();
       let lastReportedProgress = 0;
@@ -4725,11 +4740,19 @@ export function SorteoLegacyPageIsland({ root }) {
       }
       await advanceGenerationStage('Validando sorteo');
       const signature = drawSignature(result.teams);
-      if (!signature || avoidSignatures.has(signature)) {
+      const recentSignatures = readDrawHistory(drawHistoryKey);
+      if (!signature || avoidSignatures.has(signature) || recentSignatures.includes(signature)) {
         setError('No se encontro un reparto nuevo. Los equipos actuales se conservan.');
         return null;
       }
-      seenDrawSignatures.current.add(signature);
+      seenDrawSignatures.current = new Set([...avoidSignatures, ...recentSignatures, signature]);
+      if (drawHistoryKey) {
+        try {
+          window.localStorage.setItem(drawHistoryKey, JSON.stringify([...seenDrawSignatures.current]));
+        } catch {
+          // The in-memory history still applies when browser storage is unavailable.
+        }
+      }
       setTeams(result.teams);
       setGeneratedPots(pots);
       setBenches({});
@@ -4774,7 +4797,7 @@ export function SorteoLegacyPageIsland({ root }) {
       setGenerationStage('');
       setGenerationProgress(0);
     }
-  }, [applyDefaultFormationVariants, positionRatingDiscount, positionRatingMode, drawMode, drawPots, separatedPairs, lockedMatch, manualGoalkeepers, maxDiff, autoBalance, nextGenerationIsRedraw, numTeams, payload.allowRedraw, payload.drawBalanceWeights, payload.pairHistory, payload.redrawLimit, players, redrawsRemaining, scrollTeamsIntoView, teams]);
+  }, [applyDefaultFormationVariants, positionRatingDiscount, positionRatingMode, drawMode, drawHistoryKey, drawPots, separatedPairs, lockedMatch, manualGoalkeepers, maxDiff, autoBalance, nextGenerationIsRedraw, numTeams, payload.allowRedraw, payload.drawBalanceWeights, payload.pairHistory, payload.redrawLimit, players, redrawsRemaining, scrollTeamsIntoView, teams, benches]);
 
   useEffect(() => {
     const previous = window.generarEquipos;
@@ -6797,16 +6820,25 @@ export function SorteoLegacyPageIsland({ root }) {
           ].map(({ target, label, done, pending }, index) => {
             const current = currentDrawStep === index + 1;
             const marker = <span className="gf-draw-nav-marker" aria-hidden="true">{done ? <Icon name="check" /> : index + 1}</span>;
-            return pending ? (
-              <span key={target} className="gf-draw-nav-pending">{marker}{label}<span className="sr-only">, disponible después del sorteo</span></span>
-            ) : (
-              <a key={target} href={`#${target}`} data-step-state={current ? 'active' : done ? 'complete' : 'available'} aria-current={current ? 'step' : undefined} aria-label={label} aria-describedby={current ? 'gf-draw-current-step' : done ? `estado-${target}` : undefined} onClick={(index < 2 && setupCollapsed) || (index === 0 && !preparationExpanded) ? event => {
+            return (
+              <a key={target} href={`#${target}`} className={pending ? 'gf-draw-nav-pending' : undefined} data-step-state={pending ? 'pending' : current ? 'active' : done ? 'complete' : 'available'} aria-current={current ? 'step' : undefined} aria-label={label} aria-describedby={current ? 'gf-draw-current-step' : done || pending ? `estado-${target}` : undefined} onClick={event => {
+                if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
                 event.preventDefault();
-                setSetupCollapsed(false);
-                if (index === 0) setPreparationExpanded(true);
-                requestAnimationFrame(() => { window.location.hash = target; });
-              } : undefined}>
-                {marker}<span>{label}{current && <small id="gf-draw-current-step">Siguiente paso</small>}{done && <small id={`estado-${target}`} className="sr-only">Completado</small>}</span><Icon name="arrowDown" />
+                if (index < 2 && (setupCollapsed || (index === 0 && !preparationExpanded))) {
+                  flushSync(() => {
+                    setSetupCollapsed(false);
+                    if (index === 0) setPreparationExpanded(true);
+                  });
+                }
+                const section = document.getElementById(target);
+                if (!section) return;
+                const hash = `#${target}`;
+                if (window.location.hash !== hash) window.history.pushState(window.history.state, '', hash);
+                section.tabIndex = -1;
+                section.focus({ preventScroll: true });
+                section.scrollIntoView({ block: 'start', behavior: 'instant' });
+              }}>
+                {marker}<span>{label}{current && <small id="gf-draw-current-step">Siguiente paso</small>}{(done || pending) && <small id={`estado-${target}`} className="sr-only">{pending ? 'Disponible después del sorteo' : 'Completado'}</small>}</span><Icon name="arrowDown" />
               </a>
             );
           })}
@@ -7643,11 +7675,12 @@ export function SorteoLegacyPageIsland({ root }) {
           ) : null}
           </div>
 
-          <div id="download-controls" data-save-state={displayedSaveState} className={`${teams ? 'grid' : 'hidden'} gap-3 rounded-lg border border-[#d7e6df] bg-white p-3 shadow-sm ${isFormationEditor ? 'lg:col-span-2 lg:row-start-3' : 'gf-draw-stage'}`} data-draw-current={currentDrawStep === 4} aria-labelledby={isFormationEditor ? undefined : 'titulo-guardar-sorteo'}>
+          <div id="download-controls" data-save-state={displayedSaveState} className={`${teams || !isFormationEditor ? 'grid' : 'hidden'} gap-3 rounded-lg border border-[#d7e6df] bg-white p-3 shadow-sm ${isFormationEditor ? 'lg:col-span-2 lg:row-start-3' : 'gf-draw-stage'}`} data-draw-current={currentDrawStep === 4} aria-labelledby={isFormationEditor ? undefined : 'titulo-guardar-sorteo'}>
             {!isFormationEditor && <div className="gf-draw-save-header gf-draw-stage-header">
-              <DrawStageTitle step={4} icon={payload.invitationMode ? 'download' : 'save'} id="titulo-guardar-sorteo" title={payload.invitationMode ? 'Exportar y postular' : 'Guardar y exportar'} description={payload.invitationMode || !lockedMatch || formationsReady ? 'Exportá el resultado para compartirlo.' : 'Guardá los equipos para continuar a Formaciones.'} />
-              {!payload.invitationMode && <DrawHelp title="Guardar equipos y continuar" modalOnly compact><p className="gf-save-help">{formationsReady ? 'Equipos guardados. El siguiente paso es configurar formaciones.' : 'Al guardar se habilitará la edición de formaciones.'}</p></DrawHelp>}
+              <DrawStageTitle step={4} icon={payload.invitationMode ? 'download' : 'save'} id="titulo-guardar-sorteo" title={payload.invitationMode ? 'Exportar y postular' : 'Guardar y exportar'} description={!teams ? 'Disponible después del sorteo.' : payload.invitationMode || !lockedMatch || formationsReady ? 'Exportá el resultado para compartirlo.' : 'Guardá los equipos para continuar a Formaciones.'} />
+              {teams && !payload.invitationMode && <DrawHelp title="Guardar equipos y continuar" modalOnly compact><p className="gf-save-help">{formationsReady ? 'Equipos guardados. El siguiente paso es configurar formaciones.' : 'Al guardar se habilitará la edición de formaciones.'}</p></DrawHelp>}
             </div>}
+            {teams && <>
             <div className="gf-draw-save-status flex flex-wrap items-center justify-center gap-2 text-xs font-black">
               <span className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 ${saveStateClass}`}>
                 <span className={`h-2 w-2 rounded-full ${displayedSaveState === 'saved' ? 'bg-emerald-500' : displayedSaveState === 'dirty' ? 'bg-amber-500' : 'bg-slate-400'}`} aria-hidden="true" />
@@ -7687,6 +7720,7 @@ export function SorteoLegacyPageIsland({ root }) {
                   : `Hay ${lockedPositionCount} posicion${lockedPositionCount === 1 ? '' : 'es'} bloqueada${lockedPositionCount === 1 ? '' : 's'}.`} Al guardar se conservaran las posiciones actuales.
               </div>
             ) : null}
+            </>}
           </div>
 
           {teams && isFormationEditor ? (

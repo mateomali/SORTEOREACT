@@ -1,0 +1,23 @@
+Actualizacion parcial de Goodfellas para Hostinger
+
+Base: 3c707c3fe446118d0a5bcf49d8fab4c9d4174c24
+Commit: 5e8c5a51c406efb58672504d27b98832245a27fb
+ZIP SHA-256: 0dacaab5c5b509bad36f4de957b6662845329824100c227d2a5e1895ece20515
+
+Extraer sobre la instalacion que ya tiene la version base, en la carpeta donde esta index.php. Hacer un respaldo antes de sobrescribir los archivos del ZIP. Conservar config.php, la base de datos y uploads. La aplicacion agrega automaticamente la columna position_gen en la base. No requiere importar un archivo SQL.
+
+Archivos incluidos
+assets/react/react-Jugadores2PageIsland-BxtNEK41.js
+assets/react/react-PublicFormationCardsIsland-BkMddVmy.js
+assets/react/react-SorteoLegacyPageIsland-CQECGZO4.js
+assets/react/react-app.js
+assets/tailwind.css
+finalizar_partido.php
+jugadores.php
+jugadores2.php
+jugadores_csv.php
+lib/helpers.php
+lib/player_roster_csv.php
+lib/repository.php
+lib/schema.php
+sorteo_legacy_csv.php
