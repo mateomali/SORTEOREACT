@@ -592,12 +592,16 @@ require __DIR__ . '/includes/header.php';
     <h1>Jugadores</h1>
     <p class="small-muted"><?= $isAdmin ? 'Alta, edicion y administracion general de la plantilla.' : 'Consulta de plantilla, posiciones y stats actuales.' ?></p>
   </div>
-  <?php if ($isAdmin): ?>
+  <?php if ($isAdmin || is_directivo()): ?>
     <div class="btn-row">
+      <?php if ($isAdmin): ?>
       <a class="btn btn-muted" href="<?= $showInactive ? 'jugadores.php' : 'jugadores.php?show_inactive=1' ?>">
         <?= $showInactive ? 'Ver solo activos' : 'Mostrar inactivos' ?>
       </a>
       <a class="btn btn-muted" href="migrar_csv.php">Migrar desde CSV</a>
+      <?php endif; ?>
+      <a class="btn btn-muted" href="jugadores_csv.php?modo=exportar">Exportar CSV</a>
+      <a class="btn btn-muted" href="jugadores_csv.php">Importar CSV</a>
     </div>
   <?php endif; ?>
 </section>

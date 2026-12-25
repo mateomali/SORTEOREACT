@@ -1407,6 +1407,7 @@ require __DIR__ . '/includes/header.php';
               'photo_zoom' => player_photo_zoom($p),
               'availability_percent' => max(1, min(100, (int) ($p['availability_percent'] ?? 100))),
               'puntuacion' => player_overall_rating($p),
+              'position_gen' => json_decode((string) ($p['position_gen'] ?? ''), true),
               'tecnica' => player_effective_stat($p, 'technique'),
               'pase_vision' => player_effective_stat($p, 'pass_vision'),
               'ritmo_stat' => player_effective_stat($p, 'rhythm'),

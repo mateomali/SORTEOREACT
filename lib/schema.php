@@ -295,6 +295,7 @@ function ensure_control_schema(): array
         ['match_awards', 'notes', 'notes VARCHAR(255) NULL AFTER player_id'],
         ['players', 'technique', 'technique DECIMAL(3,1) NULL AFTER skill'],
         ['players', 'preserve_stored_skill', 'preserve_stored_skill TINYINT UNSIGNED NOT NULL DEFAULT 0 AFTER skill'],
+        ['players', 'position_gen', 'position_gen JSON NULL'],
         ['players', 'pass_vision', 'pass_vision DECIMAL(3,1) NULL AFTER technique'],
         ['players', 'rhythm', 'rhythm DECIMAL(3,1) NULL AFTER pass_vision'],
         ['players', 'stamina', 'stamina DECIMAL(3,1) NULL AFTER rhythm'],
@@ -457,7 +458,7 @@ function backfill_control_schema(PDO $pdo): void
             // Imported server ratings are authoritative. Explicit edits and
             // valuations may still update skill; page loads must not do so.
             if (!empty($player['preserve_stored_skill'])) continue;
-            $rating = player_overall_rating($player);
+            $rating = round(player_overall_rating($player), 1);
             $pace = player_pace_from_rhythm(player_effective_stat($player, 'rhythm'));
             if ((float) $player['skill'] !== $rating || $player['pace'] !== $pace) {
                 $updateRating->execute(['skill' => $rating, 'pace' => $pace, 'id' => $player['id']]);

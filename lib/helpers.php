@@ -410,6 +410,10 @@ function player_has_goalkeeper_position(array $player): bool
 
 function player_overall_rating(array $player): float
 {
+    $imported = player_imported_position_rating($player, player_primary_position($player));
+    if ($imported !== null) {
+        return $imported;
+    }
     if (!empty($player['preserve_stored_skill']) && isset($player['skill'])) {
         return normalize_player_stat($player['skill']);
     }
@@ -441,6 +445,15 @@ function player_rating_from_gen(float $value): float
     return 6.0;
 }
 
+function player_imported_position_rating(array $player, string $position): ?float
+{
+    $ratings = $player['position_gen'] ?? null;
+    if (is_string($ratings)) $ratings = json_decode($ratings, true);
+    if (!is_array($ratings)) return null;
+    $gen = $ratings[strtoupper(trim($position))] ?? null;
+    return is_int($gen) && $gen >= 1 && $gen <= 99 ? player_rating_from_gen($gen) : null;
+}
+
 function player_position_rating(array $player, string $position, bool $ignorePositionFit = false): float
 {
     $mode = (string) ($player['position_rating_mode'] ?? 'legacy');
@@ -451,18 +464,21 @@ function player_position_rating(array $player, string $position, bool $ignorePos
         $basePosition = $mode === 'skill' ? $position : player_primary_position($basePlayer);
         $base = player_position_rating($basePlayer, $basePosition, true);
         $history = max(-0.25, min(0.25, (float) ($player['rendimiento_historico_ajuste'] ?? 0)));
-        $general = max(1.0, min(6.0, $base + $history));
+        $imported = player_imported_position_rating($player, $basePosition);
+        $general = max($imported === null ? 1.0 : 0.0, min(6.0, $base + $history));
         $positions = parse_positions_csv((string) ($player['positions'] ?? ''));
         $position = strtoupper(trim($position));
         $fit = $mode !== 'penalty' || $ignorePositionFit || $position === ($positions[0] ?? 'MED')
             ? 1.0 : ($position === ($positions[1] ?? '') ? 0.95 : 0.9);
-        $general = round($general, 1);
+        if ($imported === null) $general = round($general, 1);
         return $fit === 1.0 ? $general : player_rating_from_gen(round(player_rating_gen($general) * $fit));
     }
     if (!$discount) {
         unset($player['position_rating_discount']);
         return player_best_natural_rating($player);
     }
+    $imported = player_imported_position_rating($player, $position);
+    if ($imported !== null) return $imported;
     $position = strtoupper(trim($position));
     $weights = $position === 'ARQ' ? player_goalkeeper_stat_weights() : player_field_stat_weights($position);
     $total = 0.0;

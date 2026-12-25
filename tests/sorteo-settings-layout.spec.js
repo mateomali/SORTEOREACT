@@ -10,7 +10,7 @@ test('match 232 has compact settings, requested defaults and optional descriptio
   const settings=panel.locator('.gf-scoring-settings');
   await expect(page.getByRole('heading',{name:'Sorteo de equipos',level:1})).toBeVisible();
   const navigation=page.getByRole('navigation',{name:'Secciones del sorteo'});
-  await navigation.getByRole('link',{name:'Sorteo',exact:true}).click();
+  await navigation.getByRole('link',{name:'Configuración',exact:true}).click();
   await expect(page).toHaveURL(/#configuracion-sorteo$/);
   await expect(page.getByRole('heading',{name:'Configuración del sorteo',level:2})).toBeInViewport();
   await navigation.getByRole('link',{name:'Preparación',exact:true}).click();

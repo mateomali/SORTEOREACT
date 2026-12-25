@@ -80,9 +80,7 @@ function repo_match_substitute_counts(int $matchId): array
 function repo_match_participants_basic(int $matchId): array
 {
     $stmt = db()->prepare(
-        'SELECT p.id, p.name, p.positions, p.pace, p.skill, p.preserve_stored_skill, p.photo_path, p.photo_position_x, p.photo_position_y, p.photo_zoom,
-                m.position_rating_discount, m.position_rating_mode, mp.availability_percent,
-                p.technique, p.pass_vision, p.rhythm, p.stamina, p.defense_physical, p.attack, p.teamwork, p.mentality, p.regularity, p.goalkeeper_skill
+        'SELECT p.*, m.position_rating_discount, m.position_rating_mode, mp.availability_percent
          FROM match_players mp
          INNER JOIN players p ON p.id = mp.player_id
          INNER JOIN matches m ON m.id = mp.match_id

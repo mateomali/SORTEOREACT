@@ -91,6 +91,20 @@ test('prepare, redraw, alternatives, save, reload and continue use the real pers
     await expect(page.getByRole('button',{name:'Configurar formaciones →',exact:true})).toHaveCount(0);
     await page.getByRole('button',{name:/^Ver \d+ jugadores seleccionados$/}).click();
     await expect(page.locator('#jugadores-container')).toBeVisible();
+    const fitnessRow = page.locator('.gf-roster-row').first();
+    await fitnessRow.locator('.gf-roster-health summary').click();
+    const fitness = fitnessRow.getByRole('slider');
+    const originalFitness = Number(await fitness.inputValue());
+    const changedFitness = originalFitness === 100 ? 99 : originalFitness + 1;
+    const direction = changedFitness < originalFitness ? 'ArrowLeft' : 'ArrowRight';
+    const writeFitness = page.waitForResponse(result => result.url().endsWith('/guardar_estado_jugadores.php') && result.ok());
+    await fitness.press(direction);
+    const playerId = (await writeFitness).request().postDataJSON().players[0].id;
+    expect(Number(stateOf(id).players.find(player => Number(player.id) === Number(playerId)).availability_percent)).toBe(changedFitness);
+    const restoreFitness = page.waitForResponse(result => result.url().endsWith('/guardar_estado_jugadores.php') && result.ok());
+    await fitness.press(direction === 'ArrowLeft' ? 'ArrowRight' : 'ArrowLeft');
+    await restoreFitness;
+    await fitnessRow.locator('.gf-roster-health summary').click();
     await page.locator('#jugadores-container').getByRole('button',{name:/Editar /}).first().click();
     const playerEditor=page.getByRole('dialog',{name:'Editar jugador',exact:true});
     await expect(playerEditor).toBeVisible();
@@ -106,14 +120,14 @@ test('prepare, redraw, alternatives, save, reload and continue use the real pers
     await natural.uncheck(); await natural.check();
     await keepers.locator('label').filter({hasText:second.name}).locator('input[type=checkbox]').check();
     await expect(keepers.locator('input[type=checkbox]:checked')).toHaveCount(2);
-    await expect(steps.getByRole('link', { name: 'Sorteo', exact: true })).toHaveAttribute('aria-current', 'step');
+    await expect(steps.getByRole('link', { name: 'Configuración', exact: true })).toHaveAttribute('aria-current', 'step');
     const shirts=page.getByRole('group',{name:'Camisetas',exact:true});
     await shirts.getByRole('combobox',{name:'Equipo 1',exact:true}).selectOption('NARANJA');
     await expect(shirts.getByRole('combobox',{name:'Equipo 2',exact:true}).locator('option[value="NARANJA"]')).toHaveAttribute('disabled','');
     await page.locator('#generateTeamsButton').click();
     await expect(page.locator('.team-formation')).toHaveCount(2,{timeout:60000});
     await expect(steps.getByRole('link', { name: 'Equipos', exact: true })).toHaveAttribute('aria-current', 'step');
-    await expect(steps.getByRole('link', { name: 'Guardar y exportar', exact: true })).toBeVisible();
+    await expect(steps.getByRole('link', { name: 'Guardar y compartir', exact: true })).toBeVisible();
     const team=page.locator('[data-sorteo-team-card]').first();
     await expect(shirts).toHaveCount(0);
     await expect(team.locator('[data-team-title]')).toContainText('NARANJA');
@@ -162,7 +176,7 @@ test('prepare, redraw, alternatives, save, reload and continue use the real pers
     expect(saved.teams[0].color_name).toBe('VERDE');
     await page.reload();
     await expect(page.locator('#download-controls')).toHaveAttribute('data-save-state','saved');
-    await expect(steps.getByRole('link', { name: 'Guardar y exportar', exact: true })).toHaveAttribute('aria-current', 'step');
+    await expect(steps.getByRole('link', { name: 'Guardar y compartir', exact: true })).toHaveAttribute('aria-current', 'step');
     expect(await rosterOnPage(page)).toEqual(before);
     // Re-selecting the same shirt is not a real unsaved change.
     await team.locator('.gf-team-tactics > summary').click();

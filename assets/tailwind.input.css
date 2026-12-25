@@ -25530,27 +25530,12 @@ html body #menuToggle{background:#faf8f1!important;color:#203329!important;borde
 .gf-compact-dialog-head h2 { margin: 0; font-size: 16px; font-weight: 800; }
 .gf-compact-dialog-head button, .gf-remove-restriction { flex: 0 0 44px; width: 44px; min-height: 44px; border: 1px solid #adc8bb; border-radius: 6px; background: white; font-size: 24px; line-height: 1; }
 .gf-compact-dialog-body { padding: 12px; display: grid; gap: 12px; min-width: 0; }
-.gf-modal-roster { grid-template-columns: repeat(2,minmax(0,1fr)); }
-.gf-modal-roster > article { min-width: 0; }
 .sorteo-react-page [data-sorteo-team-card], .sorteo-react-page .gf-pitch-panel, .sorteo-react-page .team-formation.gf-current-pitch { box-sizing: border-box; min-width: 0; width: 100%; max-width: 100%; }
 .sorteo-react-page [data-sorteo-team-card] > *, .sorteo-react-page .formation-line, .sorteo-react-page .line-players { min-width: 0; max-width: 100%; }
 @media (max-width: 760px) {
   .gf-compact-dialog { width: calc(100vw - 16px); max-height: calc(100dvh - 16px); }
   .gf-compact-dialog-body { padding: 8px; }
-  .gf-modal-roster { gap: 6px; }
-  .gf-modal-roster > article { grid-template-columns: auto minmax(0,1fr); gap: 4px; padding: 6px; }
-  .gf-modal-roster > article > div:last-child { grid-column: 1 / -1; flex-direction: row; justify-content: flex-end; }
-  .gf-modal-roster strong { font-size: 12px; }
   .sorteo-react-page .sorteo-teams-scroller > [data-sorteo-team-card] { justify-self: stretch; min-width: 0; max-width: 100%; }
-}
-@media (max-width: 760px) {
-  .gf-modal-roster > article { grid-template-columns: auto minmax(0,1fr) auto !important; align-content: start; }
-  .gf-modal-roster > article > div:last-child { grid-column: auto; }
-  .gf-modal-roster > article > div:last-child:empty { display: none; }
-  .gf-modal-roster > article:has(> div:last-child:empty) { grid-template-columns: auto minmax(0,1fr) !important; }
-  .gf-modal-roster .player-availability-range { height: 16px; min-height: 16px; }
-  .gf-modal-roster > article > div:last-child button { width: 28px; min-width: 28px; min-height: 44px; padding: 2px; }
-  .gf-modal-roster > article input[type='checkbox'] { width: 12px; height: 12px; }
 }
 
 /* One clear roster action; details stay inside the dialogs. */
@@ -25826,12 +25811,6 @@ body.page-sorteo-legacy .gf-draw-admin .gf-roster-summary-button:hover { backgro
 @media (max-width: 760px) {
   body.page-sorteo-legacy .gf-draw-admin .gf-workflow-progress li { align-items: center; text-align: center; gap: 3px; padding: 5px 2px; font-size: 11px; overflow-wrap: anywhere; }
   .gf-draw-admin .gf-workflow-progress li > span { font-size: 14px; }
-  .gf-draw-admin .gf-modal-roster { grid-template-columns: minmax(0,1fr); }
-  .gf-draw-admin .gf-modal-roster > article { align-items: center; padding: 10px; gap: 10px; }
-  .gf-draw-admin .gf-modal-roster > article input[type='checkbox'] { width: 18px; height: 18px; }
-  .gf-draw-admin .gf-modal-roster > article > div:last-child { flex-direction: column; }
-  .gf-draw-admin .gf-modal-roster > article > div:last-child button { width: 36px; min-width: 36px; }
-  .gf-draw-admin .gf-modal-roster strong { font-size: 14px; }
   .gf-draw-admin :is(.gf-sticky-save, .gf-sticky-generate) { box-shadow: 0 -4px 16px rgb(7 19 15 / .09); }
 }
 
@@ -26586,4 +26565,247 @@ html body .sorteo-react-page.gf-draw-interface .draw-help-trigger {
   .gf-draw-interface .gf-draw-stage-icon svg { width: 20px; height: 20px; }
   .gf-draw-interface .gf-draw-section-nav :is(a, .gf-draw-nav-pending) { gap: 5px; padding-inline: 6px; }
   .gf-draw-interface .gf-draw-nav-marker { width: 21px; height: 21px; }
+}
+
+/* Draw workspace tokens and compact layout. Pitch geometry has its own rules. */
+.sorteo-react-page.gf-draw-interface {
+  --primary: #073D30;
+  --primary-light: #116149;
+  --action: #087F5B;
+  --accent: #C6F64B;
+  --background: #F3F6F5;
+  --surface: #FFFFFF;
+  --text: #172B25;
+  --muted: #64746E;
+  --border: #DFE7E3;
+  --danger: #DC2626;
+  --warning: #D97706;
+  --draw-ink: var(--text);
+  --draw-muted: var(--muted);
+  --draw-line: var(--border);
+  --draw-surface: var(--surface);
+  --draw-canvas: var(--background);
+  --draw-action: var(--primary);
+  --draw-action-hover: var(--primary-light);
+  --draw-pad: 16px;
+  font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  padding: 12px;
+  gap: 16px;
+}
+
+html body.page-draw-workspace .app-shell > header {
+  min-height: 72px !important;
+  padding: 4px 16px !important;
+  background: #073d30 !important;
+}
+.page-draw-workspace .app-shell > header img {
+  display: block;
+  height: 60px !important;
+  width: auto;
+  margin: 0;
+}
+
+html body.page-sorteo-legacy .gf-draw-interface .gf-flow-intro { gap: 8px; padding: 12px 16px; }
+.gf-draw-interface .gf-draw-header-tools { padding-bottom: 0; border: none; }
+html body.page-sorteo-legacy .gf-draw-interface .gf-heading-row h1,
+.gf-draw-interface [data-invitation-summary] h1 { font-size: clamp(25px, 3vw, 32px); font-weight: 750; letter-spacing: -.035em; }
+.gf-draw-interface .gf-heading-row p { margin: 2px 0 0; }
+.gf-draw-interface .gf-draw-section-nav { gap: 6px; }
+.gf-draw-interface .gf-draw-section-nav :is(a, .gf-draw-nav-pending) { min-height: 44px; padding-block: 4px; border-radius: 10px; }
+.gf-draw-interface .gf-draw-section-nav [data-step-state=complete] .gf-draw-nav-marker { color: var(--primary); background: #deede4; }
+.gf-draw-interface .gf-draw-section-nav [data-step-state=available] { border-color: var(--draw-control); }
+.gf-draw-interface .gf-draw-section-nav [aria-current=step] .gf-draw-nav-marker { color: var(--primary); background: var(--accent); }
+
+.gf-draw-interface .gf-draw-more { position: relative; }
+.gf-draw-interface .gf-draw-more > summary { list-style: none; cursor: pointer; }
+.gf-draw-interface .gf-draw-more > summary::-webkit-details-marker { display: none; }
+.gf-draw-interface .gf-draw-more > div {
+  position: absolute;
+  inset: calc(100% + 4px) auto auto 0;
+  z-index: 45;
+  width: max-content;
+  padding: 4px;
+  border: 1px solid var(--draw-line);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 10px 28px #172b2520;
+}
+
+html body .gf-draw-interface .gf-draw-stage-header { padding-block: 10px; }
+html body .content .gf-draw-interface .gf-draw-stage-title h2 { font-size: clamp(18px, 2vw, 22px); font-weight: 750; }
+.gf-draw-interface .gf-draw-stage-icon { width: 36px; height: 36px; }
+.gf-draw-interface .gf-draw-stage-icon svg { width: 20px; height: 20px; }
+.gf-draw-interface .gf-draw-stage-step { font-size: 11px; }
+.gf-draw-interface .gf-draw-stage-title p { margin-top: 2px; font-size: 13px; }
+
+html body .gf-draw-interface .gf-player-preparation.gf-roster-summary,
+html body .gf-draw-interface .gf-draw-preparation-column :is(.gf-goalkeeper-preparation,.gf-restriction-task) {
+  padding: 8px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.gf-draw-interface .gf-restriction-task { border-top: 1px solid var(--border) !important; }
+.gf-draw-interface .gf-roster-summary h3 { font-weight: 650; }
+.gf-draw-interface .gf-keeper-names li { display: inline-flex; align-items: center; gap: 4px; }
+.gf-draw-interface .gf-keeper-names :is(img, span) {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  border-radius: 50%;
+  object-fit: cover;
+  background: #deeae4;
+  color: var(--primary);
+}
+
+.gf-draw-interface .gf-roster-dialog[open] {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  width: min(960px, calc(100vw - 32px));
+  max-width: none;
+  max-height: 90dvh;
+  margin: auto;
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--surface);
+}
+.gf-draw-interface .gf-roster-dialog .gf-compact-dialog-head { background: var(--background); border-color: var(--border); }
+.gf-draw-interface .gf-roster-dialog .gf-compact-dialog-body { overflow-y: auto; overscroll-behavior: contain; }
+.gf-roster-toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+  color: var(--muted);
+}
+.gf-draw-interface .gf-modal-roster { gap: 0; border: 0; padding: 0; background: white; }
+.gf-roster-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  align-items: center;
+  min-height: 68px;
+  min-width: 0;
+  gap: 12px;
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--border);
+}
+.gf-roster-row:has(> input[type=checkbox]) { grid-template-columns: auto minmax(0, 1fr) auto auto auto; }
+.gf-roster-row[data-reduced=true] { background: #fffbeb; }
+.gf-roster-row strong { white-space: normal; overflow-wrap: anywhere; font-weight: 700; }
+.gf-roster-avatar { width: 40px; height: 40px; }
+.gf-roster-rating { display: grid; justify-items: center; color: var(--primary); line-height: 1.1; }
+.gf-roster-rating strong { font-size: 19px; font-variant-numeric: tabular-nums; }
+.gf-roster-rating small { font-size: 10px; }
+.gf-roster-health { position: relative; font-size: 13px; font-weight: 700; }
+.gf-roster-health summary {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 4px 8px;
+  border: 1px solid var(--draw-control);
+  border-radius: 8px;
+  background: white;
+  cursor: pointer;
+  list-style: none;
+}
+.gf-roster-health summary::-webkit-details-marker { display: none; }
+.gf-roster-health summary::after { content: '⌄'; }
+.gf-roster-health[open] { display: contents; }
+.gf-roster-health-slider {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--background);
+}
+.gf-roster-health-slider input { width: 100%; min-height: 36px; }
+.gf-roster-row-actions button { min-width: 44px; min-height: 44px; }
+.gf-roster-empty { padding: 16px; color: var(--muted); }
+
+.gf-shirt-control {
+  padding: 8px;
+  border: 1px solid var(--draw-line);
+  border-radius: 10px;
+  background: var(--background);
+}
+.gf-shirt-control:focus-within { border-color: var(--action); }
+.gf-shirt-icon { display: grid; flex: 0 0 32px; width: 32px; height: 32px; place-items: center; }
+.gf-shirt-icon svg { width: 26px; height: 26px; fill: var(--shirt-color); stroke: #344b41; stroke-width: 1.35; }
+.gf-shirt-warning { color: #89500c; font-size: 13px; }
+.gf-draw-generation-summary { flex-basis: 100%; margin: 0; color: var(--muted); font-size: 13px; }
+html body .sorteo-react-page.gf-draw-interface #generateTeamsButton {
+  min-height: 52px !important;
+  font-size: 15px !important;
+  border-radius: 10px !important;
+}
+html body .sorteo-react-page.gf-draw-interface #generateTeamsButton.gf-button-primary { background: var(--action) !important; border-color: var(--action) !important; }
+html body .sorteo-react-page.gf-draw-interface #generateTeamsButton.gf-button-primary:hover:not(:disabled) { background: var(--primary-light) !important; }
+.gf-draw-interface :is(button.gf-button, a, summary, select) {
+  transition: color 170ms ease, border-color 170ms ease, background-color 170ms ease;
+}
+.gf-draw-interface .gf-draw-setup-toggle { justify-self: start; }
+.gf-preparation-content { display: contents; }
+.gf-draw-interface .gf-preparation-toggle { display: none; }
+.gf-mobile-save-context { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.gf-draw-interface[data-setup-collapsed=true] :is(.gf-draw-preparation-column, .gf-generation-panel) { display: none; }
+.gf-draw-interface .gf-draw-team-nav { display: grid; grid-template-columns: repeat(auto-fit, minmax(70px, 1fr)); }
+
+@media (min-width: 761px) {
+  .gf-draw-interface .gf-draw-team-nav { display: none; }
+  .gf-draw-interface .gf-draw-more > div { inset-inline: auto 0; }
+}
+@media (min-width: 1000px) {
+  html body .gf-draw-admin.gf-draw-interface .gf-workflow-main { grid-template-columns: minmax(0, 41fr) minmax(0, 59fr); gap: 20px; }
+  html body.page-sorteo-legacy .gf-draw-admin.gf-draw-interface .gf-flow-intro {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px 16px;
+  }
+  .gf-draw-admin.gf-draw-interface .gf-draw-header-tools { display: contents; }
+  .gf-draw-admin.gf-draw-interface .gf-draw-header-actions { grid-column: 3; grid-row: 1; }
+  .gf-draw-admin.gf-draw-interface .gf-draw-header-actions > .gf-draw-overview-help { position: static; }
+  .gf-draw-admin.gf-draw-interface .gf-workflow-header { grid-column: 2; grid-row: 1; }
+  .gf-draw-admin.gf-draw-interface .gf-draw-section-nav { grid-column: 1 / -1; }
+  html body .gf-draw-admin.gf-draw-interface .gf-draw-stage#configuracion-sorteo { gap: 12px !important; }
+}
+@media (max-width: 760px) {
+  html body.page-draw-workspace .app-shell > header { min-height: 60px !important; padding-inline: 12px !important; }
+  .page-draw-workspace .app-shell > header img { height: 48px !important; }
+  html body .sorteo-react-page.gf-draw-interface .gf-button { min-height: 48px !important; }
+  .gf-draw-interface :is(input:not([type=checkbox]), select, textarea) { font-size: 16px !important; }
+  .gf-draw-interface #preparacion-sorteo { display: flex; align-items: start; justify-content: space-between; }
+  .gf-draw-interface .gf-preparation-toggle { display: inline-flex; flex: 0 0 48px; padding: 0 !important; }
+  .gf-draw-interface .gf-preparation-toggle[aria-expanded=true] svg { transform: rotate(180deg); }
+  .gf-draw-interface .gf-preparation-content[data-expanded=false] { display: none; }
+  @layer components {
+    .sorteo-react-page.gf-draw-interface.gf-draw-workflow:has(.gf-sticky-save) { padding-bottom: calc(126px + env(safe-area-inset-bottom)) !important; }
+  }
+  .gf-draw-interface .gf-roster-dialog[open] {
+    width: 100vw;
+    height: 100dvh;
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .gf-roster-toolbar { grid-template-columns: minmax(0, 1fr) auto; padding: 8px 12px; }
+  .gf-roster-toolbar > span { grid-column: 1 / -1; }
+  .gf-roster-row { gap: 6px; }
+  .gf-roster-row-actions { flex-direction: column; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gf-draw-interface *, .gf-draw-interface *::before, .gf-draw-interface *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

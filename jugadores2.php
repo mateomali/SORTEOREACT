@@ -724,6 +724,7 @@ $jugadores2Payload = [
     'awardLeaderboards' => $awardLeaderboards,
     'scorers' => $scorerEntries,
     'isAdmin' => $isAdmin,
+    'canManageRosterCsv' => $isAdmin || is_directivo(),
     'deleteToken' => $isAdmin ? (string) $_SESSION['jugadores2_delete_token'] : '',
     'showInactive' => $showInactive,
     'summary' => [

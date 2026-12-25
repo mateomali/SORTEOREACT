@@ -582,6 +582,13 @@ function positionBaseRating(player, assignedPosition) {
   return globalThis.GoodfellasRating.base(ratingStats(player), position);
 }
 
+function importedPositionRating(player, position) {
+  const gen = player.position_gen?.[position];
+  return Number.isInteger(gen) && gen >= 1 && gen <= 99
+    ? globalThis.GoodfellasRating.fromCard(gen) * (player.availability_percent ?? 100) / 100
+    : null;
+}
+
 const playerRatingCache = new WeakMap();
 function adjustedPositionRating(player, assignedPosition, options = {}) {
   const mode = player.position_rating_mode || 'legacy';
@@ -601,17 +608,20 @@ function adjustedPositionRating(player, assignedPosition, options = {}) {
     // Fixed and positional-penalty modes share exactly the same general.
     // Skill mode only changes the weighting; it never adds an adaptation penalty.
     const basePosition = mode === 'skill' ? position : getPrimaryPlayerPosition(player);
-    const base = Math.round(applyRegularityAdjustment(positionBaseRating(player, basePosition), player) * 10) / 10;
-    const general = Math.max(1, Math.min(6, base + historicalResultAdjustment(player)));
+    const imported = importedPositionRating(player, basePosition);
+    const base = imported ?? Math.round(applyRegularityAdjustment(positionBaseRating(player, basePosition), player) * 10) / 10;
+    const general = Math.max(imported === null ? 1 : 0, Math.min(6, base + historicalResultAdjustment(player)));
     const positions = getOrderedPlayerPositions(player);
     const fit = mode !== 'penalty' || options.ignorePositionFit === true || position === positions[0]
       ? 1 : position === positions[1] ? 0.95 : 0.9;
-    const roundedGeneral = Math.round(general * 10) / 10;
+    const roundedGeneral = imported === null ? Math.round(general * 10) / 10 : general;
     cache[key] = fit === 1 ? roundedGeneral : globalThis.GoodfellasRating.fromCard(Math.round(playerCardRating(roundedGeneral) * fit));
     playerRatingCache.set(player, cache);
     return cache[key];
   }
   const ignoreFit = options.ignorePositionFit === true || (mode !== 'legacy' && player.position_rating_discount === false);
+  const imported = importedPositionRating(player, position);
+  if (imported !== null) return imported;
   const base = applyRegularityAdjustment(positionBaseRating(player, position), player);
   const positionalRating = base * positionFitFactor(player, position, ignoreFit);
   const rating = Math.round(Math.max(1, Math.min(6, positionalRating + historicalResultAdjustment(player))) * 10) / 10;
@@ -2785,10 +2795,10 @@ function DrawStageTitle({ step, icon, id, title, description }) {
 
 function TeamShirtSelect({ color, label, onChange, isTaken, disabled }) {
   return (
-    <label className="grid min-w-0 gap-1 text-xs font-bold text-[#173c2e]">
+    <label className="gf-shirt-control grid min-w-0 gap-1 text-xs font-bold text-[#173c2e]">
       {label}
       <span className="flex min-w-0 items-center gap-2">
-        <span className="gf-draw-team-swatch" style={{ backgroundColor: color.accentHex }} aria-hidden="true" />
+        <span className="gf-shirt-icon" style={{ '--shirt-color': color.accentHex }}><Icon name="shirt" /></span>
         <select className={`${inputClass} w-full min-w-0`} data-team-shirt value={color.name} disabled={disabled} onChange={event => onChange(event.target.value)}>
           {teamColorOptions.map(option => <option key={option.name} value={option.name} disabled={isTaken(option.name)}>{option.label}</option>)}
         </select>
@@ -3782,7 +3792,7 @@ function CommunityPlayerPicker({ players, value, onChange, disabled, label = 'Qu
   </div>;
 }
 
-function CompactDrawDialog({ open, onClose, title, children }) {
+function CompactDrawDialog({ open, onClose, title, children, className = '', toolbar }) {
   const ref = useRef(null);
   useEffect(() => {
     if (!open) return;
@@ -3792,8 +3802,9 @@ function CompactDrawDialog({ open, onClose, title, children }) {
     dialog.showModal();
     return () => { dialog.close(); document.body.style.overflow = previousOverflow; };
   }, [open]);
-  return <dialog ref={ref} className="gf-compact-dialog" aria-label={title} onCancel={event => { event.preventDefault(); onClose(); }} onClick={event => { if (event.target === event.currentTarget) { const rect = event.currentTarget.getBoundingClientRect(); if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) onClose(); } }}>
+  return <dialog ref={ref} className={`gf-compact-dialog ${className}`} aria-label={title} onCancel={event => { event.preventDefault(); onClose(); }} onClick={event => { if (event.target === event.currentTarget) { const rect = event.currentTarget.getBoundingClientRect(); if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) onClose(); } }}>
     <header className="gf-compact-dialog-head"><h2>{title}</h2><button type="button" className="gf-draw-close" aria-label={`Cerrar ${title}`} onClick={onClose}><Icon name="x" /></button></header>
+    {toolbar}
     <div className="gf-compact-dialog-body">{children}</div>
   </dialog>;
 }
@@ -4194,6 +4205,8 @@ export function SorteoLegacyPageIsland({ root }) {
   const [savedPreparation, setSavedPreparation] = useState(() => preparationSnapshot(goalkeeperIds, separatedPairs));
   const [sortKey, setSortKey] = useState('nombre');
   const [sortDirection, setSortDirection] = useState(1);
+  const [rosterQuery, setRosterQuery] = useState('');
+  const [rosterFilter, setRosterFilter] = useState('all');
   const [teams, setTeams] = useState(() => (initialTeams.length ? initialTeams.map(team => team.filter(player => !Number(player.is_substitute))) : null));
   const [benches, setBenches] = useState(() => Object.fromEntries(initialTeams.map((team, index) => [index, team.filter(player => Number(player.is_substitute))])));
   const [benchPickerTeam, setBenchPickerTeam] = useState(null);
@@ -4216,6 +4229,9 @@ export function SorteoLegacyPageIsland({ root }) {
   const [success, setSuccess] = useState('');
   const [drawResultDetails, setDrawResultDetails] = useState('');
   const [generating, setGenerating] = useState(false);
+  const generationInFlight = useRef(false);
+  const [setupCollapsed, setSetupCollapsed] = useState(false);
+  const [preparationExpanded, setPreparationExpanded] = useState(true);
   const [generationStage, setGenerationStage] = useState('');
   const [generationProgress, setGenerationProgress] = useState(0);
   const [exporting, setExporting] = useState(false);
@@ -4431,6 +4447,12 @@ export function SorteoLegacyPageIsland({ root }) {
     });
     return sorted;
   }, [players, sortDirection, sortKey]);
+  const normalizeRosterName = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  const rosterSearch = normalizeRosterName(rosterQuery);
+  const visibleRoster = sortedPlayers.filter(player =>
+    normalizeRosterName(player.nombre).includes(rosterSearch)
+    && (rosterFilter === 'all' || (rosterFilter === 'reduced' ? player.availability_percent < 100 : player.selected))
+  );
   const goalkeeperOptions = useMemo(() => {
     const selectedKeys = new Set(selectedPlayers.map(playerKey));
     return sortedPlayers.filter((player) => selectedKeys.has(playerKey(player)) && (goalkeeperTab === 'all' || getOrderedPlayerPositions(player).slice(0, 2).includes('ARQ')));
@@ -4438,6 +4460,9 @@ export function SorteoLegacyPageIsland({ root }) {
 
   const generateButtonLabel = nextGenerationIsRedraw ? `Rehacer sorteo (${redrawsRemaining} restantes)` : 'Generar equipos';
   const generateDisabled = generating || !drawReadiness.ready || (nextGenerationIsRedraw && (!payload.allowRedraw || redrawsRemaining <= 0));
+  const redrawUnavailable = nextGenerationIsRedraw && (!payload.allowRedraw || redrawsRemaining <= 0)
+    ? payload.allowRedraw ? 'Se usaron todos los intentos de esta fecha.' : 'Esta fecha no permite rehacer el sorteo.'
+    : '';
   const manualChangeCount = useMemo(() => {
     const assignmentCount = isFormationEditor
       ? Object.entries(assignments || {}).filter(([key, value]) => initialAssignments[key] !== value).length
@@ -4453,6 +4478,7 @@ export function SorteoLegacyPageIsland({ root }) {
     const colorName = teamColors[teamIndex] || teamColorOptions[teamIndex % teamColorOptions.length].name;
     return teamColorOptions.find((item) => item.name === colorName) || teamColorOptions[teamIndex % teamColorOptions.length];
   }, [teamColors]);
+  const lightShirtsSelected = teamColors.includes('CAMISADO') && teamColors.includes('DESCAMISADO');
 
   const teamColorAccentHex = useCallback((teamIndex) => {
     return getTeamColor(teamIndex)?.accentHex || '#16a34a';
@@ -4606,11 +4632,12 @@ export function SorteoLegacyPageIsland({ root }) {
   const scrollTeamsIntoView = useCallback(() => {
     window.setTimeout(() => {
       const target = teamsFocusRef.current || teamsContainerRef.current;
-      if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if (target) target.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' });
     }, 80);
   }, []);
 
   const generateTeams = useCallback(async () => {
+    if (generationInFlight.current) return null;
     setError('');
     setSuccess('');
     const rawSelected = withSeparatedPairs([(lockedMatch ? players.slice() : players.filter((player) => player.selected))
@@ -4665,6 +4692,8 @@ export function SorteoLegacyPageIsland({ root }) {
       await new Promise((resolve) => requestAnimationFrame(() => window.setTimeout(resolve, 20)));
     };
 
+    generationInFlight.current = true;
+    setSetupCollapsed(false);
     setGenerating(true);
     if (autoBalance) setMaxDiff(FOOTBALL_BALANCE_MARGIN);
     setGenerationProgress(0);
@@ -4723,6 +4752,8 @@ export function SorteoLegacyPageIsland({ root }) {
       setMobileMoveSource(null);
       setPlayersPanelOpen(false);
       setGoalkeeperPanelOpen(false);
+      const compactSetup = window.matchMedia('(max-width: 760px)').matches;
+      setSetupCollapsed(compactSetup);
       scrollTeamsIntoView();
       const emergencyMessage = prepared.emergencyGoalkeepers.length
         ? ` Arqueros de emergencia: ${prepared.emergencyGoalkeepers.map((player) => player.nombre).join(', ')}.`
@@ -4730,12 +4761,15 @@ export function SorteoLegacyPageIsland({ root }) {
       const balanceMessage = `Mejor resultado encontrado entre ${result.evaluatedCandidates} combinaciones validas, equilibrando defensa, medio y ataque. Diferencia de despliegue: ${result.evaluation.enduranceGap.toFixed(2)}. Diferencia de puntos: ${result.evaluation.diff.toFixed(2)}.`;
       const marginExceeded = result.evaluation.diff > (autoBalance ? FOOTBALL_BALANCE_MARGIN : Number(maxDiff)) + 1e-6;
       setDrawResultDetails(`${autoBalance ? `Equilibrio automático: margen ${result.usedMaxDiff.toFixed(1)} entre los candidatos encontrados. ` : ''}${pots ? 'Sorteo por potes con compensación de cantidad y fuerza. ' : ''}${balanceMessage}`);
-      setSuccess(`Equipos generados.${emergencyMessage}${marginExceeded ? ' Se muestra el mejor reparto encontrado, fuera del margen solicitado.' : ''}`);
+      const resultMessage = `Equipos generados.${emergencyMessage}${marginExceeded ? ' Se muestra el mejor reparto encontrado, fuera del margen solicitado.' : ''}`;
+      setSuccess(resultMessage);
+      if (compactSetup) window.GoodfellasApp?.showToast?.(resultMessage, 'success');
       return result.teams;
     } catch (error) {
       setError(error.message || 'No se pudo generar el sorteo. Intentá nuevamente.');
       return null;
     } finally {
+      generationInFlight.current = false;
       setGenerating(false);
       setGenerationStage('');
       setGenerationProgress(0);
@@ -6624,6 +6658,7 @@ export function SorteoLegacyPageIsland({ root }) {
     <section
       className={`sorteo-page sorteo-react-page mx-auto grid w-full max-w-7xl gap-3 px-3 py-3 text-[#07130f] sm:px-5 lg:gap-4 lg:py-5 ${!isFormationEditor ? `gf-draw-workflow gf-draw-interface ${payload.invitationMode ? '' : 'gf-draw-admin'}` : mobileMoveSource ? 'max-[760px]:pb-56' : teams ? 'max-[760px]:pb-32' : ''}`}
       data-draw-stage={teams ? 'teams' : 'setup'}
+      data-setup-collapsed={setupCollapsed}
       onDragOver={(event) => {
         if (!dragState) return;
         event.preventDefault();
@@ -6645,17 +6680,21 @@ export function SorteoLegacyPageIsland({ root }) {
           <div className="gf-draw-header-actions flex min-w-0 flex-wrap items-center justify-end gap-2">
           {payload.invitationUrl && <CopyInvitationLink key={payload.invitationUrl} url={payload.invitationUrl} />}
           {payload.match && payload.links?.finish ? (
-            <button className={secondaryButtonClass} type="button" onClick={() => navigate(payload.links?.finish)}>
-              <Icon name="calendar" />
-              Finalizar fecha
-            </button>
+            <details className="gf-draw-more">
+              <summary className={quietButtonClass}><Icon name="list" />Acciones</summary>
+              <div>
+                <button className={quietButtonClass} type="button" onClick={() => {
+                  if (window.confirm('¿Querés abrir la pantalla para finalizar esta fecha?')) navigate(payload.links.finish);
+                }}><Icon name="calendar" />Finalizar fecha</button>
+              </div>
+            </details>
           ) : !payload.match ? (
             <button className={secondaryButtonClass} type="button" onClick={() => setFormModal({ mode: 'add' })}>
               <Icon name="plus" />
               Agregar jugador
             </button>
           ) : null}
-          {!isFormationEditor && !payload.invitationMode && <div className="absolute end-0 top-0"><DrawHelp title="Información del sorteo" modalOnly compact>
+          {!isFormationEditor && !payload.invitationMode && <div className="gf-draw-overview-help absolute end-0 top-0"><DrawHelp title="Información del sorteo" modalOnly compact>
             <p className="m-0">{selectedPlayers.length} jugadores · {numTeams} equipos · {drawReadiness.teamSizeLabel}{drawAnalysis ? ` · Diferencia ${drawAnalysis.diff.toFixed(1)} puntos` : ''} · Media GEN {selectedPlayers.length ? playerCardRating(selectedAverageRating) : '—'}</p>
             <ol className="gf-workflow-progress" aria-label="Progreso del sorteo">
               <li data-step="players" data-complete={selectedPlayers.length > 0}><span>{selectedPlayers.length ? '✓' : '○'}</span> Jugadores</li>
@@ -6752,17 +6791,22 @@ export function SorteoLegacyPageIsland({ root }) {
         {!isFormationEditor && <nav className="gf-draw-section-nav" aria-label="Secciones del sorteo">
           {[
             { target: 'preparacion-sorteo', label: 'Preparación', done: drawReadiness.ready || Boolean(teams) },
-            { target: 'configuracion-sorteo', label: 'Sorteo', done: Boolean(teams) },
+            { target: 'configuracion-sorteo', label: 'Configuración', done: Boolean(teams) },
             { target: 'equipos-generados', label: 'Equipos', pending: !teams, done: Boolean(teams) && displayedSaveState === 'saved' },
-            { target: 'download-controls', label: payload.invitationMode ? 'Exportar y postular' : 'Guardar y exportar', pending: !teams },
+            { target: 'download-controls', label: payload.invitationMode ? 'Exportar y postular' : 'Guardar y compartir', pending: !teams },
           ].map(({ target, label, done, pending }, index) => {
             const current = currentDrawStep === index + 1;
             const marker = <span className="gf-draw-nav-marker" aria-hidden="true">{done ? <Icon name="check" /> : index + 1}</span>;
             return pending ? (
               <span key={target} className="gf-draw-nav-pending">{marker}{label}<span className="sr-only">, disponible después del sorteo</span></span>
             ) : (
-              <a key={target} href={`#${target}`} aria-current={current ? 'step' : undefined} aria-label={label} aria-describedby={current ? 'gf-draw-current-step' : undefined}>
-                {marker}<span>{label}{current && <small id="gf-draw-current-step">Siguiente paso</small>}</span><Icon name="arrowDown" />
+              <a key={target} href={`#${target}`} data-step-state={current ? 'active' : done ? 'complete' : 'available'} aria-current={current ? 'step' : undefined} aria-label={label} aria-describedby={current ? 'gf-draw-current-step' : done ? `estado-${target}` : undefined} onClick={(index < 2 && setupCollapsed) || (index === 0 && !preparationExpanded) ? event => {
+                event.preventDefault();
+                setSetupCollapsed(false);
+                if (index === 0) setPreparationExpanded(true);
+                requestAnimationFrame(() => { window.location.hash = target; });
+              } : undefined}>
+                {marker}<span>{label}{current && <small id="gf-draw-current-step">Siguiente paso</small>}{done && <small id={`estado-${target}`} className="sr-only">Completado</small>}</span><Icon name="arrowDown" />
               </a>
             );
           })}
@@ -6771,16 +6815,33 @@ export function SorteoLegacyPageIsland({ root }) {
 
       <div className={`grid min-w-0 gap-4 ${isFormationEditor ? '' : 'gf-workflow-body'}`}>
         <main className={`grid min-w-0 content-start gap-4 ${isFormationEditor ? '' : 'gf-workflow-main'}`}>
+        {!isFormationEditor && teams && setupCollapsed && <button type="button" className={`${quietButtonClass} gf-draw-setup-toggle`} aria-expanded={false} aria-controls="preparacion-sorteo configuracion-sorteo" onClick={() => setSetupCollapsed(false)}>
+          <Icon name="pencil" />Editar preparación y configuración
+        </button>}
         <div className={isFormationEditor ? 'contents' : 'gf-draw-preparation-column gf-draw-stage'} data-draw-current={currentDrawStep === 1} aria-labelledby={isFormationEditor ? undefined : 'titulo-preparacion-sorteo'}>
         {!isFormationEditor ? <header className="gf-draw-stage-header" id="preparacion-sorteo">
           <DrawStageTitle step={1} icon="users" id="titulo-preparacion-sorteo" title="Preparación" description={payload.invitationMode ? 'Arqueros y restricciones de la fecha.' : 'Revisá el plantel y elegí los arqueros.'} />
+          <button type="button" className={`${quietButtonClass} gf-preparation-toggle`} aria-expanded={preparationExpanded} aria-controls="gf-preparation-content" aria-label={preparationExpanded ? 'Contraer preparación' : 'Mostrar preparación'} onClick={() => setPreparationExpanded(value => !value)}>
+            <Icon name="arrowDown" />
+          </button>
         </header> : null}
+        <div id="gf-preparation-content" className="gf-preparation-content" data-expanded={preparationExpanded}>
         {!isFormationEditor ? <div className="gf-draw-preparation-tools grid min-w-0 content-start gap-4" data-draw-preparation>
         {!isFormationEditor && !payload.proposalMode ? (
         <aside className="gf-player-preparation gf-roster-summary">
           <h3>Jugadores de la fecha</h3>
           <button className={`${quietButtonClass} gf-roster-summary-button`} type="button" onClick={() => setPlayersPanelOpen(true)} aria-haspopup="dialog" aria-expanded={playersPanelOpen}>Ver {selectedPlayers.length} jugadores seleccionados<Icon name="arrowRight" /></button>
-          <CompactDrawDialog open={playersPanelOpen} onClose={() => setPlayersPanelOpen(false)} title="Jugadores de la fecha">
+          <CompactDrawDialog open={playersPanelOpen} onClose={() => setPlayersPanelOpen(false)} title="Jugadores de la fecha" className="gf-roster-dialog" toolbar={
+            <div className="gf-roster-toolbar">
+              <input type="search" className={inputClass} value={rosterQuery} onChange={event => setRosterQuery(event.target.value)} placeholder="Buscar por nombre" aria-label="Buscar jugador" />
+              <select className={inputClass} value={rosterFilter} onChange={event => setRosterFilter(event.target.value)} aria-label="Filtrar jugadores">
+                <option value="all">Todos</option>
+                {!lockedMatch && <option value="selected">Seleccionados</option>}
+                <option value="reduced">Estado reducido</option>
+              </select>
+              <span role="status">{visibleRoster.length} de {players.length} jugadores</span>
+            </div>
+          }>
               {!lockedMatch && <label className={quietButtonClass}>Importar CSV<input className="sr-only" type="file" accept=".csv" onChange={importPlayersCsv} /></label>}
               {!lockedMatch ? (
                 <div className="flex flex-wrap gap-2">
@@ -6803,6 +6864,7 @@ export function SorteoLegacyPageIsland({ root }) {
                       type="button"
                       className={`min-h-8 rounded-md px-2 text-xs font-black transition-colors ${sortKey === key ? 'bg-[#063d2b] text-white' : 'text-[#526b62] hover:bg-white hover:text-[#063d2b]'} ${focusRing}`}
                       onClick={() => toggleSort(key)}
+                      aria-pressed={sortKey === key}
                     >
                       {label}{sortKey === key ? (sortDirection > 0 ? ' +' : ' -') : ''}
                     </button>
@@ -6814,62 +6876,61 @@ export function SorteoLegacyPageIsland({ root }) {
               </div>
 
               <div className="gf-modal-roster grid gap-2 rounded-lg border border-[#d7e6df] bg-[#f8fbfa] p-2" id="jugadores-container">
-                {sortedPlayers.map((player) => (
-                  <article key={playerKey(player)} className={`grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 rounded-md border p-2 ${player.selected ? 'border-[#9fc8b5] bg-white' : 'border-[#d7e6df] bg-white'}`}>
-                    <input
+                {!visibleRoster.length && <p className="gf-roster-empty">No hay jugadores con ese filtro.</p>}
+                {visibleRoster.map((player) => (
+                  <article key={playerKey(player)} className="gf-roster-row" data-reduced={player.availability_percent < 100}>
+                    {!lockedMatch && <input
                       className="h-4 w-4 accent-[#063d2b]"
                       id={`jugador-${playerKey(player)}`}
                       type="checkbox"
-                      checked={lockedMatch || player.selected}
-                      disabled={lockedMatch}
+                      checked={player.selected}
+                      aria-label={`Seleccionar a ${player.nombre}`}
                       onChange={(event) => setPlayers((current) => current.map((item) => (playerKey(item) === playerKey(player) ? { ...item, selected: event.target.checked } : item)))}
-                    />
+                    />}
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
                         <span
-                          className="grid h-7 w-7 shrink-0 place-items-center overflow-hidden rounded-full border-2 text-[10px] font-black uppercase"
+                          className="gf-roster-avatar grid shrink-0 place-items-center overflow-hidden rounded-full border-2 text-xs font-bold uppercase"
                           style={{ borderColor: (cardPalettes[playerCardTier(player.puntuacion)] || cardPalettes.bronze).color }}
                         >
                           {player.has_custom_photo ? (
                             <img className="h-full w-full object-cover" src={player.photo_path} alt="" />
                           ) : (
-                            <span className="block h-full w-full bg-[#eef5f1]" style={{ color: (cardPalettes[playerCardTier(player.puntuacion)] || cardPalettes.bronze).color }}>{player.nombre.slice(0,1)}</span>
+                            <span className="grid h-full w-full place-items-center bg-[#eef5f1]" aria-hidden="true">{player.nombre.slice(0,1)}</span>
                           )}
                         </span>
                         <span className="min-w-0">
                           <strong className="block truncate text-sm font-black text-[#07130f]">{player.nombre}</strong>
                           <span className="flex flex-wrap items-center gap-1 text-[11px] font-extrabold text-slate-500">
                             <span>{player.posicion}</span>
-                            <span>{playerCardRating(player.puntuacion)} GEN</span>
-                            {player.availability_percent < 100 ? (
-                              <span className={player.availability_percent >= 70 ? 'text-emerald-700' : player.availability_percent >= 40 ? 'text-amber-700' : 'text-red-700'}>{player.availability_percent}%</span>
-                            ) : null}
                             {manualGoalkeepers[playerKey(player)] === true ? <span>Arquero</span> : null}
-                            {isLowRhythmPlayer(player) ? <span>Lento</span> : null}
+                            <span>{isLowRhythmPlayer(player) ? 'Velocidad baja' : 'Velocidad normal'}</span>
                           </span>
                         </span>
                       </div>
-                      {payload.invitationMode ? <span className="block text-[11px] font-bold text-[#526b62]">Estado {player.availability_percent}%</span> : <div className="mt-1.5 grid grid-cols-[1fr_auto] items-center gap-2 rounded-md border border-[#d7e6df] bg-[#f8fbfa] px-2 py-1">
-                        <span className="text-[10px] font-black uppercase text-[#526b62]">Estado</span>
-                        <span className="shrink-0 text-[10px] font-black text-[#063d2b]">{player.availability_percent}%</span>
+                    </div>
+                    <div className="gf-roster-rating"><strong>{playerCardRating(player.puntuacion)}</strong><small>GEN</small></div>
+                    {payload.invitationMode ? <span className="gf-roster-health">{player.availability_percent}%</span> : <details className="gf-roster-health">
+                        <summary aria-label={`Editar estado físico de ${player.nombre}, ${player.availability_percent}%`}>{player.availability_percent}%</summary>
+                        <label className="gf-roster-health-slider">
+                        Estado físico
                         <input
-                          className="player-availability-range col-span-2"
-                          disabled={payload.invitationMode}
+                          className="player-availability-range"
                           type="range"
                           min="1"
                           max="100"
                           step="1"
                           value={player.availability_percent}
-                          onChange={(event) => updatePlayerAvailability(player, event.target.value, false)}
+                          onChange={(event) => updatePlayerAvailability(player, event.target.value, rosterFilter === 'reduced' && event.target.value === '100')}
                           onPointerUp={(event) => updatePlayerAvailability(player, event.currentTarget.value, true)}
                           onKeyUp={(event) => updatePlayerAvailability(player, event.currentTarget.value, true)}
                           onBlur={(event) => updatePlayerAvailability(player, event.currentTarget.value, true)}
                           style={{ '--availability-fill': `${player.availability_percent}%` }}
                           aria-label={`Porcentaje de estado de ${player.nombre}`}
                         />
-                      </div>}
-                    </div>
-                    <div className="flex flex-col gap-1">
+                        </label>
+                      </details>}
+                    <div className="gf-roster-row-actions flex gap-1">
                       {!payload.invitationMode && <button className={iconButtonClass} type="button" onClick={() => { if (!payload.invitationMode) { setPlayersPanelOpen(false); setFormModal({ mode: 'edit', player }); } }} aria-label={`Editar ${player.nombre}`}><Icon name="pencil" /></button>}
                       {!lockedMatch ? (
                         <button className={dangerButtonClass} type="button" onClick={() => removePlayer(player)} aria-label={`Eliminar ${player.nombre}`}><Icon name="trash" /></button>
@@ -6931,7 +6992,7 @@ export function SorteoLegacyPageIsland({ root }) {
                 </div>
               </div>
               {goalkeeperPanelCollapsed ? (
-                preparationGoalkeepers.length ? <ul className="gf-keeper-names" aria-label="Arqueros definidos">{preparationGoalkeepers.map(player => <li key={playerKey(player)}>{player.nombre}</li>)}</ul> : <p className="gf-keeper-empty">{goalkeeperSummary}</p>
+                preparationGoalkeepers.length ? <ul className="gf-keeper-names" aria-label="Arqueros definidos">{preparationGoalkeepers.map(player => <li key={playerKey(player)}>{player.has_custom_photo ? <img src={player.photo_path} alt="" /> : <span aria-hidden="true">{player.nombre.slice(0, 1)}</span>}{player.nombre}</li>)}</ul> : <p className="gf-keeper-empty">{goalkeeperSummary}</p>
               ) : (
                 <>
                   {selectedGoalkeepers.length > numTeams ? (
@@ -6981,6 +7042,7 @@ export function SorteoLegacyPageIsland({ root }) {
             </div>
           </SeparationEditor>
         </div>
+        </div>
           {!isFormationEditor ? (
           <section id="configuracion-sorteo" className="gf-generation-panel gf-draw-stage grid gap-4" data-draw-current={currentDrawStep === 2} aria-labelledby="titulo-configuracion-sorteo">
             <DrawPotsEditor heading={<DrawStageTitle step={2} icon="dice" id="titulo-configuracion-sorteo" title="Configuración del sorteo" />} drawHelp={<>
@@ -7012,10 +7074,13 @@ export function SorteoLegacyPageIsland({ root }) {
                   disabled={generating || savingDraw}
                 />)}
               </div>
+              {lightShirtsSelected && <p className="gf-shirt-warning" role="status">Camisado y Descamisado son claros. Elegí un color más contrastante si cuesta distinguir los equipos.</p>}
             </fieldset>}
 
             {!payload.invitationMode && <label className="flex items-center gap-2 text-xs font-bold text-[#526b62]"><input type="checkbox" checked={autoBalance} disabled={generating} onChange={event => { setAutoBalance(event.target.checked); if (event.target.checked) setMaxDiff(FOOTBALL_BALANCE_MARGIN); }} />Equilibrio futbolístico automático</label>}
             <div className="gf-generate-actions flex flex-wrap items-center gap-2">
+              <p className="gf-draw-generation-summary">{selectedPlayers.length} jugadores · {numTeams} equipos · {drawReadiness.teamSizeLabel}</p>
+              {redrawUnavailable && <p className="gf-draw-generation-summary" role="status">{redrawUnavailable}</p>}
               {drawReadiness.issues.length || drawReadiness.warnings.length ? (
                 <div className="grid w-full gap-1.5">
                   {drawReadiness.issues.map((item) => (
@@ -7215,7 +7280,7 @@ export function SorteoLegacyPageIsland({ root }) {
                         <div className="gf-pitch-team-head gf-premium-head">
                           <div className="gf-premium-identity">
                             <h3 data-team-title><span className="gf-premium-team-dot" aria-hidden="true" />{getTeamDisplayName(teamIndex)}</h3>
-                            <p>{team.length} jugadores · {team.filter(isLowRhythmPlayer).length} lentos</p>
+                            <p>{team.length} jugadores · {team.filter(isLowRhythmPlayer).length} lentos{!isFormationEditor && team.length > 0 && <> · GEN medio {playerCardRating(team.reduce((total, player) => total + Number(player.puntuacion || 0), 0) / team.length)}</>}</p>
                           </div>
                           <span className="gf-premium-score"><strong>{summary.adjusted.toFixed(1)}</strong><small>pts</small></span>
                           <div className="gf-premium-actions" data-html2canvas-ignore="true">
@@ -7892,7 +7957,10 @@ export function SorteoLegacyPageIsland({ root }) {
           ) : null}
           {teams && !isFormationEditor ? (
             <div className="gf-sticky-save" data-sorteo-mobile-actions="1" aria-label="Guardar y continuar">
-              <span className="gf-mobile-save-status" role="status">{saveStateLabel}</span>
+              <div className="gf-mobile-save-context">
+                <span className="gf-mobile-save-status" role="status">{generating ? 'Generando equipos…' : saveStateLabel}</span>
+                {payload.allowRedraw && redrawsRemaining > 0 && <button className={quietButtonClass} type="button" disabled={generateDisabled || savingDraw} onClick={generateTeams}><Icon name="dice" />Volver a sortear</button>}
+              </div>
               <details className="gf-mobile-export">
                 <summary className={`${quietButtonClass} gf-draw-menu-trigger`}><Icon name="download" />Exportar</summary>
                 <div className="gf-mobile-export-menu">

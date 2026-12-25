@@ -33,6 +33,7 @@ function parsePayload(root) {
       statHelp: parsed.statHelp || {},
       createOpen: parsed.createOpen === true,
       isAdmin: parsed.isAdmin === true,
+      canManageRosterCsv: parsed.canManageRosterCsv === true,
       deleteToken: parsed.deleteToken || '',
       showInactive: parsed.showInactive === true,
     };
@@ -1224,6 +1225,10 @@ export function Jugadores2PageIsland({ root }) {
         </div>
         <div className="flex flex-wrap gap-2 pt-1 sm:pt-0">
           {payload.isAdmin ? <a className={`players-directory-create ${toolbarLinkClass}`} href="jugadores2.php?create=1#crear-jugador">Crear jugador</a> : null}
+          {payload.canManageRosterCsv && <>
+            <a className={toolbarLinkClass} href="jugadores_csv.php?modo=exportar">Exportar CSV</a>
+            <a className={toolbarLinkClass} href="jugadores_csv.php">Importar CSV</a>
+          </>}
           {payload.isAdmin && payload.links.toggleInactive ? <a className={toolbarLinkClass} href={payload.links.toggleInactive}>{payload.showInactive ? 'Ver solo activos' : 'Ver inactivos'}</a> : null}
         </div>
       </section>

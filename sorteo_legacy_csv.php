@@ -41,9 +41,7 @@ if (!function_exists('repo_match_participants_basic')) {
     function repo_match_participants_basic(int $matchId): array
     {
         $stmt = db()->prepare(
-            'SELECT p.id, p.name, p.positions, p.pace, p.skill, p.photo_path, p.photo_position_x, p.photo_position_y, p.photo_zoom,
-                    mp.availability_percent,
-                    p.technique, p.pass_vision, p.rhythm, p.stamina, p.defense_physical, p.attack, p.teamwork, p.mentality, p.regularity, p.goalkeeper_skill
+            'SELECT p.*, mp.availability_percent
              FROM match_players mp
              INNER JOIN players p ON p.id = mp.player_id
              WHERE mp.match_id = :mid
@@ -82,6 +80,7 @@ try {
                 'photo_zoom' => player_photo_zoom($p),
                 'availability_percent' => max(1, min(100, (int) ($p['availability_percent'] ?? 100))),
                 'puntuacion' => player_overall_rating($p),
+                'position_gen' => json_decode((string) ($p['position_gen'] ?? ''), true),
                 'tecnica' => player_effective_stat($p, 'technique'),
                 'pase_vision' => player_effective_stat($p, 'pass_vision'),
                 'ritmo_stat' => player_effective_stat($p, 'rhythm'),
@@ -285,10 +284,9 @@ $sorteoLegacyPayloadJson = json_encode(
 );
 $title = 'Sortear equipos | ' . APP_NAME;
 $activePage = 'editar_partidos.php';
-$bodyClass = 'page-sorteo-legacy sorteo-page';
+$bodyClass = 'page-sorteo-legacy sorteo-page page-draw-workspace';
 require __DIR__ . '/includes/header.php';
 ?>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <div
   class="sorteo-page"
   data-react-root
