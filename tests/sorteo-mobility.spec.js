@@ -1,6 +1,6 @@
 async function selectRestrictionPlayer(editor, id) {
  const dialog=editor.getByRole('dialog',{name:'Jugadores que no pueden compartir equipo',exact:true});
- if(!await dialog.isVisible())await editor.getByRole('button',{name:'Crear restricción',exact:true}).click();
+ if(!await dialog.isVisible())await editor.getByRole('button',{name:'Nueva restricción',exact:true}).click();
  await dialog.locator(`[data-restriction-player="${id}"]`).check();
 }
 const { test, expect } = require('@playwright/test');
@@ -46,7 +46,7 @@ test('separation editor and suggested swaps resolve the concentration without ch
   await editor.getByRole('button', { name:/Ver restricciones/ }).click();
   await editor.getByRole('button', { name:/Quitar separación/, includeHidden:true }).click();
   await page.getByRole('button', { name:'Cerrar Estos jugadores no pueden jugar juntos', exact:true }).click();
-  await expect(editor.getByRole('button',{name:'Ver restricciones (0)',exact:true})).toBeVisible();
+  await expect(editor.getByRole('button',{name:/Ver restricciones/})).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
@@ -87,6 +87,7 @@ test('separations persist with a temporary date and are enforced by both save en
     await rulesEditor.getByRole('button', { name:'Guardar arqueros y restricciones', exact:true }).click();
     await expect(rulesEditor.getByRole('status')).toHaveText('Arqueros y restricciones guardados para esta fecha.');
     await expect(savePreparation).toHaveCount(0);
+    await page.locator('.gf-scoring-panel > summary').click();
     await page.locator('#draw-rating-mode').selectOption('skill');
     const keepers = page.locator('.gf-goalkeeper-preparation');
     if (await keepers.getByRole('button', { name:'Editar', exact:true }).count()) await keepers.getByRole('button', { name:'Editar', exact:true }).click();
@@ -157,7 +158,7 @@ for (const numTeams of [2, 3, 4]) {
     await page.route('**/__groups', route => route.fulfill({ contentType:'text/html', body:`<html><body><script src="/assets/player-rating.js"></script><script type="application/json" data-player-rating-policy>${policy}</script><div data-react-root data-react-island="sorteo_legacy_page" data-payload='${JSON.stringify(payload)}'></div><script type="module" src="/assets/react/react-app.js"></script></body></html>` }));
     await page.goto('http://127.0.0.1:8000/__groups');
     const editor = page.getByRole('region', { name:'Separar jugadores', exact:true });
-    await editor.getByRole('button',{name:'Crear restricción',exact:true}).click();
+    await editor.getByRole('button',{name:'Nueva restricción',exact:true}).click();
     await expect(editor.getByRole('button', { name:'Agregar restricción', exact:true })).toBeDisabled();
     for (let i = 0; i < numTeams; i++) await selectRestrictionPlayer(editor, String(i+1));
     await expect(editor.locator('[data-restriction-player="12"]')).toBeDisabled();

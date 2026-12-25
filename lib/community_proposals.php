@@ -49,27 +49,42 @@ function community_authorize(int $id, string $code = ''): bool {
     if($code !== '' && preg_match('/^[0-9]{4}$/D',$code) && hash_equals($b['access_code'],$code)) $_SESSION['community_access'][$id]=$code;
     return isset($_SESSION['community_access'][$id]) && hash_equals($b['access_code'],(string)$_SESSION['community_access'][$id]);
 }
-function community_normalize_teams(array $match, $raw, $groups): array {
+function community_normalize_teams(array $match, $raw, $groups, bool $validateBenchLimit = true): array {
     if(!is_array($raw) || count($raw)!==(int)$match['num_teams']) throw new RuntimeException('Cantidad de equipos invalida.');
     $roster=repo_match_participants((int)$match['id']); $byId=array_column($roster,null,'id');
     $seen=[]; $teams=[]; $teamByPlayer=[]; $colors=[];
     $preparation=json_decode((string)($match['draw_preparation_json']??'{}'),true) ?: [];
     $fixed=$preparation['goalkeeper_ids']??array_column(array_filter($roster,fn($p)=>strtoupper(explode('/',(string)$p['positions'])[0])==='ARQ'),'id');
     $fixed=array_map('intval',$fixed); $actualKeepers=[];
+    $substituteLimit = $validateBenchLimit ? draw_team_substitute_limit() : null;
     foreach($raw as $index=>$team) {
         if(!is_array($team) || !is_array($team['players']??null)) throw new RuntimeException('Equipos invalidos.');
         $color=(string)($team['color_name']??'');
         if(!in_array($color,match_team_kits($match),true) || in_array($color,$colors,true)) throw new RuntimeException('Camisetas invalidas.');
-        $colors[]=$color; $players=[]; $keepers=0; $total=0;
+        $colors[]=$color; $players=[]; $keepers=0; $total=0; $substitutes=0;
         foreach($team['players'] as $order=>$row) {
             $id=(int)($row['id']??0); $position=(string)($row['assigned_position']??'');
             if(!isset($byId[$id]) || isset($seen[$id]) || !in_array($position,allowed_positions(),true)) throw new RuntimeException('Los jugadores y puestos deben corresponder a la fecha.');
             $seen[$id]=true; $teamByPlayer[$id]=$index+1;
-            if($position==='ARQ') { $keepers++; $actualKeepers[]=$id; }
-            $p=$byId[$id]; $rating=player_overall_rating($p); $total+=$rating;
-            $players[]=array_merge($p,['id'=>$id,'assigned_position'=>$position,'is_goalkeeper'=>(int)($position==='ARQ'),'is_substitute'=>0,'lineup_order'=>$order,'formation_line_order'=>$order,'availability_percent'=>(int)($p['availability_percent']??100)]);
+            $isSubstitute = !empty($row['is_substitute']);
+            $isGoalkeeper = !$isSubstitute && $position === 'ARQ';
+            if ($isGoalkeeper) { $keepers++; $actualKeepers[]=$id; }
+            $p=$byId[$id];
+            if ($isSubstitute) $substitutes++;
+            else $total += player_overall_rating($p);
+            $players[]=array_merge($p,['id'=>$id,'assigned_position'=>$position,'is_goalkeeper'=>(int)$isGoalkeeper,'is_substitute'=>(int)$isSubstitute,'lineup_order'=>$order,'formation_line_order'=>$order,'availability_percent'=>(int)($p['availability_percent']??100)]);
         }
         if($keepers!==1 || count($players)*(int)$match['num_teams']!==count($roster)) throw new RuntimeException('Cada equipo debe tener un arquero y la misma cantidad de jugadores.');
+        if ($substituteLimit !== null && $substitutes > $substituteLimit) {
+            throw new RuntimeException("El máximo es de {$substituteLimit} suplentes por equipo.");
+        }
+        if ($substitutes > 0) {
+            $starters = array_filter($players, static fn(array $player): bool => !$player['is_substitute']);
+            $counts = array_count_values(array_column($starters, 'assigned_position'));
+            if (($counts['DEF'] ?? 0) + ($counts['LAT'] ?? 0) < 2 || ($counts['MED'] ?? 0) < 1 || ($counts['DEL'] ?? 0) < 1) {
+                throw new RuntimeException('Cada equipo necesita al menos 2 en defensa, 1 en medio y 1 en ataque.');
+            }
+        }
         $teams[]=['team_number'=>$index+1,'team_name'=>$color,'color_name'=>$color,'total_skill'=>$total,'formation_name'=>'Propuesta','players'=>$players];
     }
     if(count($seen)!==count($byId)) throw new RuntimeException('La propuesta debe incluir todo el plantel.');
@@ -124,7 +139,7 @@ function community_transition(int $id,string $action,int $winner=0): void {
             foreach($options as $option)if((int)$option['id']===$winner && $option['count']===$highest)$selected=$option;
             if(!$selected)throw new RuntimeException('Elegi una propuesta con la mayor cantidad de votos.');
             // Validate again against the current roster and goalkeeper configuration.
-            community_normalize_teams($match,$selected['teams'],$selected['teams'][0]['separated_pairs']??[]);
+            community_normalize_teams($match,$selected['teams'],$selected['teams'][0]['separated_pairs']??[],false);
             // Publication uses the same application routine as the existing proposals.
             $s=$pdo->prepare('SELECT COALESCE(MAX(option_number),0)+1 FROM match_draw_options WHERE match_id=?');$s->execute([$id]);$number=(int)$s->fetchColumn();
             if($number>255)throw new RuntimeException('No se pueden agregar mas opciones.');

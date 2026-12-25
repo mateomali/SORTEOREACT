@@ -9,6 +9,7 @@ require_once __DIR__ . '/lib/match_goals.php';
 require_once __DIR__ . '/lib/draw_pots.php';
 require_once __DIR__ . '/lib/draw_separations.php';
 require_once __DIR__ . '/lib/round_robin_standings.php';
+require_once __DIR__ . '/lib/admin_config.php';
 
 $isRoundRobinAjaxRequest = $_SERVER['REQUEST_METHOD'] === 'POST'
     && (string) ($_POST['ajax'] ?? '') === '1'
@@ -246,6 +247,8 @@ function finish_save_match_formations(int $matchId, array $participants, array $
         throw new RuntimeException('No hay jugadores asignados para guardar la formacion.');
     }
 
+    $substituteLimit = draw_team_substitute_limit();
+    $savedBenchCounts = repo_match_substitute_counts($matchId);
     foreach ($teamNumbers as $teamNumber) {
         $starters = array_filter($formationRows, static fn(array $row): bool => (int) $row['team_number'] === $teamNumber && empty($row['is_substitute']));
         if (!$starters || count(array_filter($starters, static fn(array $row): bool => $row['position'] === 'ARQ')) !== 1) {
@@ -254,6 +257,10 @@ function finish_save_match_formations(int $matchId, array $participants, array $
         $counts = array_count_values(array_column($starters, 'position'));
         if (($counts['DEF'] ?? 0) + ($counts['LAT'] ?? 0) < 2 || ($counts['MED'] ?? 0) < 1 || ($counts['DEL'] ?? 0) < 1) {
             throw new RuntimeException('Cada equipo necesita al menos 2 en defensa, 1 en medio y 1 en ataque.');
+        }
+        $substitutes = count(array_filter($formationRows, static fn(array $row): bool => $row['team_number'] === $teamNumber && !empty($row['is_substitute'])));
+        if ($substitutes > max($substituteLimit, $savedBenchCounts[$teamNumber] ?? 0)) {
+            throw new RuntimeException(sprintf('El máximo es de %d suplentes por equipo.', $substituteLimit));
         }
     }
 
@@ -1474,6 +1481,7 @@ require __DIR__ . '/includes/header.php';
               'hasSavedDraw' => true,
               'savedDrawSignature' => '',
               'maxFieldPlayersPerLine' => 5,
+              'maxTeamSubstitutes' => draw_team_substitute_limit(),
               'numTeams' => (int) ($selectedMatch['num_teams'] ?? count($matchTeams)),
               'links' => [
                   'back' => $backUrl,

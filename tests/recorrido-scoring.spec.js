@@ -17,6 +17,7 @@ test('one selector and three visible scoring modes, GEN preview, frozen draw set
   });
   await page.route('**/__recorrido_scoring',route=>route.fulfill({contentType:'text/html',body:`<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/assets/tailwind.css"><link rel="stylesheet" href="/assets/contrast-overrides.css"></head><body class="page-sorteo-legacy sorteo-page"><main class="content"><script src="/assets/player-rating.js"></script><script type="application/json" data-player-rating-policy>${fs.readFileSync('assets/player-rating-policy.json','utf8')}</script><div data-react-root data-react-island="sorteo_legacy_page" data-payload='${JSON.stringify(payload)}'></div></main><script type="module" src="/assets/react/react-app.js"></script></body></html>`}));
   await page.goto('http://127.0.0.1:8000/__recorrido_scoring');
+  await page.locator('.gf-scoring-panel > summary').click();
   const settings=page.getByRole('region',{name:'Criterios del sorteo'});
   await expect(settings.getByLabel('Jugador para comparar')).toBeHidden();
   await settings.locator('[data-player-comparison] > summary').click();
@@ -44,18 +45,27 @@ test('one selector and three visible scoring modes, GEN preview, frozen draw set
   for(const width of [1440,390,320]) {
     await page.setViewportSize({width,height:950});
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
-    await settings.screenshot({path:`outputs/recorrido-scoring-${width}.png`});
+    await settings.screenshot({path:`.tmp/recorrido-scoring-${width}.png`});
   }
   await page.setViewportSize({width:1440,height:950});
   await page.locator('#generateTeamsButton').click();
   await expect(page.locator('[data-sorteo-team-card]')).toHaveCount(2,{timeout:60000});
+  await expect(page.locator('#success')).toContainText('Equipos generados.');
+  await expect(page.locator('#success')).not.toContainText('Mejor resultado encontrado');
+  const configurationHelp=page.getByRole('dialog',{name:'Configuración del sorteo',exact:true});
+  await expect(configurationHelp).toBeHidden();
+  await page.getByRole('button',{name:'Ayuda: Configuración del sorteo',exact:true}).click();
+  await expect(configurationHelp).toContainText('Mejor resultado encontrado');
+  await page.keyboard.press('Escape');
   const before=await page.locator('[data-sorteo-drag-player]').allTextContents();
   await mode.selectOption('general');
   expect(await page.locator('[data-sorteo-drag-player]').allTextContents()).toEqual(before);
   await page.getByRole('button',{name:'Analizar equipos',exact:true}).click();
+  await page.getByRole('button',{name:'Ayuda: Detalle del análisis e intercambios',exact:true}).click();
   await expect(page.locator('[data-recorrido-explanation]')).toContainText('Puntaje por habilidad y posición');
   await expect(page.locator('[data-recorrido-explanation]')).toContainText('sin descuento adicional');
   await expect(page.locator('[data-recorrido-explanation]')).not.toContainText('/ 6');
+  await page.keyboard.press('Escape');
   await page.getByRole('button',{name:'Guardar equipos y continuar',exact:true}).click();
   await expect(page.getByText('Captura de prueba',{exact:true})).toBeVisible();
   expect(posted.position_rating_mode).toBe('skill');

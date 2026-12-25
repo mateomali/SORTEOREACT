@@ -32,6 +32,7 @@ const assert = require('node:assert/strict');
         }
       });
       await page.goto('http://fixture.test/');
+      await page.locator('.gf-scoring-panel > summary').click();
       const choice = page.locator('#draw-rating-mode');
       await choice.selectOption('general');
       const generate = page.locator('#generateTeamsButton');

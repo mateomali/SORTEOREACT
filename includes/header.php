@@ -108,10 +108,11 @@ unset($roleMenu['perfil.php']);
 if (is_admin()) {
     $roleMenuGroups = [
         'Fechas' => [
-            'propuestas_equipos.php' => 'Próximo partido',
-            'votacion_formaciones.php' => 'Propuestas y votos',
             'crear_partido.php' => $roleMenu['crear_partido.php'] ?? 'Crear fecha',
             'editar_partidos.php' => $roleMenu['editar_partidos.php'] ?? 'Editar fechas',
+            'propuestas_equipos.php' => 'Próximo partido',
+            'votacion_formaciones.php' => 'Propuestas y votos',
+            ...($liveFollowMatches ? ['seguimiento_en_vivo.php' => 'Seguimiento en vivo'] : []),
             'historial.php' => $publicMenu['historial.php'] ?? 'Historial',
         ],
         'Jugadores' => [
@@ -167,9 +168,8 @@ if (is_admin()) {
 if ($profileMenuLabel !== null) {
     $publicMenu['perfil.php'] = $profileMenuLabel;
 }
-if ($liveFollowMatches) {
-    if (is_admin()) $roleMenuGroups['Fechas']['seguimiento_en_vivo.php'] = 'Seguimiento en vivo';
-    else $publicMenuGroups['Fechas']['seguimiento_en_vivo.php'] = 'Seguimiento en vivo';
+if ($liveFollowMatches && !is_admin()) {
+    $publicMenuGroups['Fechas']['seguimiento_en_vivo.php'] = 'Seguimiento en vivo';
 }
 if ($showLoginMenu) {
     $publicMenu = ['index.php' => 'Inicio', 'login.php' => 'Iniciar sesión'] + $publicMenu;

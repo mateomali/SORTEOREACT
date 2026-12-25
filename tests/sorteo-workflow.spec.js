@@ -59,7 +59,8 @@ test('real match 204 loads and courts fit the mobile carousel and desktop viewpo
 });
 
 const { execFileSync } = require('node:child_process');
-const fixture = (action,id) => execFileSync('php',['tests/sorteo-workflow-fixture.php',action,...(id ? [String(id)] : [])],{encoding:'utf8'}).trim();
+const { tmpdir } = require('node:os');
+const fixture = (action,id) => execFileSync('php',['-d',`session.save_path=${tmpdir()}`,'tests/sorteo-workflow-fixture.php',action,...(id ? [String(id)] : [])],{encoding:'utf8'}).trim();
 const stateOf = id => JSON.parse(fixture('inspect',id));
 async function loginMatch(page,id) {
   await page.goto(`${BASE}/login.php?next=${encodeURIComponent(`sorteo_legacy_csv.php?match_id=${id}`)}`);
@@ -80,7 +81,13 @@ test('prepare, redraw, alternatives, save, reload and continue use the real pers
   try {
     await page.setViewportSize({width:1440,height:1000});
     await loginMatch(page,id);
+    const steps = page.getByRole('navigation', { name: 'Secciones del sorteo' });
+    await expect(steps.locator('[aria-current="step"]')).toHaveCount(1);
+    await expect(steps.getByText('Equipos, disponible después del sorteo')).toBeVisible();
+    await expect(page.locator('.gf-workflow-progress')).toBeHidden();
+    await page.getByRole('button',{name:'Ayuda: Información del sorteo',exact:true}).click();
     await expect(page.locator('.gf-workflow-progress')).toBeVisible();
+    await page.keyboard.press('Escape');
     await expect(page.getByRole('button',{name:'Configurar formaciones →',exact:true})).toHaveCount(0);
     await page.getByRole('button',{name:/^Ver \d+ jugadores seleccionados$/}).click();
     await expect(page.locator('#jugadores-container')).toBeVisible();
@@ -99,18 +106,40 @@ test('prepare, redraw, alternatives, save, reload and continue use the real pers
     await natural.uncheck(); await natural.check();
     await keepers.locator('label').filter({hasText:second.name}).locator('input[type=checkbox]').check();
     await expect(keepers.locator('input[type=checkbox]:checked')).toHaveCount(2);
+    await expect(steps.getByRole('link', { name: 'Sorteo', exact: true })).toHaveAttribute('aria-current', 'step');
+    const shirts=page.getByRole('group',{name:'Camisetas',exact:true});
+    await shirts.getByRole('combobox',{name:'Equipo 1',exact:true}).selectOption('NARANJA');
+    await expect(shirts.getByRole('combobox',{name:'Equipo 2',exact:true}).locator('option[value="NARANJA"]')).toHaveAttribute('disabled','');
     await page.locator('#generateTeamsButton').click();
     await expect(page.locator('.team-formation')).toHaveCount(2,{timeout:60000});
+    await expect(steps.getByRole('link', { name: 'Equipos', exact: true })).toHaveAttribute('aria-current', 'step');
+    await expect(steps.getByRole('link', { name: 'Guardar y exportar', exact: true })).toBeVisible();
+    const team=page.locator('[data-sorteo-team-card]').first();
+    await expect(shirts).toHaveCount(0);
+    await expect(team.locator('[data-team-title]')).toContainText('NARANJA');
+    const shirt=team.getByRole('combobox',{name:'Cambiar camiseta',exact:true});
+    await expect(shirt).toBeHidden();
+    const exchangeHelp=page.getByRole('dialog',{name:'Intercambiar jugadores',exact:true});
+    await expect(exchangeHelp).toBeHidden();
+    await page.getByRole('button',{name:'Ayuda: Intercambiar jugadores',exact:true}).click();
+    await expect(exchangeHelp).toContainText('Arrastrá una tarjeta');
+    await page.keyboard.press('Escape');
+    const configurationHelp=page.getByRole('button',{name:'Ayuda: Configuración del sorteo',exact:true});
+    await configurationHelp.click();
     await expect(page.locator('[data-draw-attempts]')).toContainText('6 intentos');
+    await expect(page.getByRole('dialog',{name:'Configuración del sorteo',exact:true})).toContainText('Último sorteo generado');
+    await page.keyboard.press('Escape');
     await page.getByRole('checkbox',{name:'Equilibrio futbolístico automático',exact:true}).uncheck();
     await page.getByLabel('Equilibrio objetivo').fill('6');
     page.once('dialog', dialog => dialog.accept());
     await page.locator('#generateTeamsButton').click();
+    await expect(page.locator('#generateTeamsButton')).toContainText('5 restantes',{timeout:60000});
+    await configurationHelp.click();
     await expect(page.locator('[data-draw-attempts]')).toContainText('5 intentos',{timeout:60000});
-    const team=page.locator('[data-sorteo-team-card]').first();
-    await team.locator('select').nth(0).selectOption('VERDE');
-    await team.locator('select').nth(1).selectOption('auto');
+    await page.keyboard.press('Escape');
+    await team.getByRole('combobox',{name:'Formación',exact:true}).selectOption('auto');
     await team.locator('.gf-team-tactics > summary').click();
+    await shirt.selectOption('VERDE');
     const tops=await page.locator('.team-formation').evaluateAll(fields=>fields.map(f=>f.getBoundingClientRect().top));
     expect(Math.abs(tops[0]-tops[1])).toBeLessThan(1);
     const variants=team.getByLabel(/Variante de/);
@@ -133,11 +162,13 @@ test('prepare, redraw, alternatives, save, reload and continue use the real pers
     expect(saved.teams[0].color_name).toBe('VERDE');
     await page.reload();
     await expect(page.locator('#download-controls')).toHaveAttribute('data-save-state','saved');
+    await expect(steps.getByRole('link', { name: 'Guardar y exportar', exact: true })).toHaveAttribute('aria-current', 'step');
     expect(await rosterOnPage(page)).toEqual(before);
     // Re-selecting the same shirt is not a real unsaved change.
-    await page.locator('[data-sorteo-team-card]').first().locator('select').nth(0).selectOption('VERDE');
+    await team.locator('.gf-team-tactics > summary').click();
+    await shirt.selectOption('VERDE');
     await expect(page.locator('#download-controls')).toHaveAttribute('data-save-state','saved');
-    await page.locator('[data-sorteo-team-card]').first().locator('select').nth(0).selectOption('NARANJA');
+    await shirt.selectOption('NARANJA');
     await expect(page.locator('#download-controls')).toHaveAttribute('data-save-state','dirty');
     await page.locator('#download-controls').getByRole('button',{name:'Guardar equipos y continuar',exact:true}).click();
     await expect(page).toHaveURL(/editar_partidos\.php/);
@@ -150,7 +181,7 @@ test('prepare, redraw, alternatives, save, reload and continue use the real pers
     await expect(page.locator('.team-formation')).toHaveCount(2);
     expect(await rosterOnPage(page)).toEqual(before);
     await page.goBack();
-    await expect(page.locator('.gf-workflow-progress')).toBeVisible();
+    await expect(page.getByRole('button',{name:'Ayuda: Información del sorteo',exact:true})).toBeVisible();
     expect(await rosterOnPage(page)).toEqual(before);
     expect(errors).toEqual([]);
     expect(failed).toEqual([]);
@@ -180,6 +211,11 @@ test('both directions of mouse drag, mobile tap and touch drag share the existin
   await page.setViewportSize({width:390,height:950});
   await find(key).tap();
   await expect(page.locator('.gf-selection-status')).toContainText('seleccionado');
+  await page.getByRole('group', { name: 'Elegir cancha' }).getByRole('button').nth(1).click();
+  await expect.poll(() => find(targetKey).evaluate(node => {
+    const bounds = node.getBoundingClientRect();
+    return bounds.left >= 0 && bounds.right <= innerWidth;
+  })).toBe(true);
   await find(targetKey).tap();
   await expect(find(key)).toHaveAttribute('data-team-index','1');
   const cdp=await page.context().newCDPSession(page);

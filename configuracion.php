@@ -39,6 +39,7 @@ $configIslandPayload = [
         'director_proposal_lock_hours' => (float) $settings['director_proposal_lock_minutes'] / 60,
         'allow_redraw_default' => (string) $settings['allow_redraw_default'],
         'redraw_limit_default' => (string) $settings['redraw_limit_default'],
+        'max_team_substitutes' => (int) $settings['max_team_substitutes'],
         'multi_draw_count_default' => (string) $settings['multi_draw_count_default'],
         'multi_draw_lock_minutes_default' => (string) $settings['multi_draw_lock_minutes_default'],
     ],

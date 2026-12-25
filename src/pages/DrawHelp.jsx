@@ -24,7 +24,12 @@ export function DrawHelp({ title, children, disclosure = false, heading = false,
     <div className="draw-help-mobile"><span>{title}</span><button type="button" className="draw-help-trigger" aria-label={`Ayuda: ${title}`} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>{triggerText}</button></div>
     {!modalOnly && !open && (disclosure ? <details className="draw-help-inline gf-scoring-help"><summary>{title}</summary>{children}</details> : <div className="draw-help-inline">{children}</div>)}
     <dialog ref={ref} className="draw-help-dialog" aria-labelledby={titleId} onCancel={event => { event.preventDefault(); setOpen(false); }} onClick={event => { if(event.target === event.currentTarget) { const rect = event.currentTarget.getBoundingClientRect(); if(event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) setOpen(false); } }}>
-      <header><h2 id={titleId}>{title}</h2><button type="button" className="gf-button gf-button-quiet" aria-label={`Cerrar ayuda: ${title}`} onClick={() => setOpen(false)}>Cerrar</button></header>
+      <header>
+        <h2 id={titleId}>{title}</h2>
+        <button type="button" className="gf-button gf-button-quiet gf-draw-close" aria-label={`Cerrar ayuda: ${title}`} onClick={() => setOpen(false)}>
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
+        </button>
+      </header>
       <div className="draw-help-content">{open && children}</div>
     </dialog>
   </div>;

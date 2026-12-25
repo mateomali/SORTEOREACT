@@ -50,6 +50,11 @@ function SettingsForm({ settings, positionWeights, positionWeightLabels }) {
       </label>
 
       <label className={labelPanelClass}>
+        <span className={labelTextClass}>Máximo de suplentes por equipo</span>
+        <input className={inputClass} type="number" name="max_team_substitutes" min="0" step="1" defaultValue={settings.max_team_substitutes ?? 2} required />
+      </label>
+
+      <label className={labelPanelClass}>
         <span className={labelTextClass}>Sorteo multiple</span>
         <input className={inputClass} type="number" name="multi_draw_count_default" min="1" max="10" defaultValue={settings.multi_draw_count_default || '3'} />
         <small className={helpTextClass}>Cantidad de variantes a generar. Default recomendado: 3.</small>

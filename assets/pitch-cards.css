@@ -215,12 +215,7 @@ html body:is(.page-index, .page-historial) main.content .public-teams .team-form
   object-fit: cover !important;
 }
 html body:is(.page-index, .page-historial) main.content .public-teams .team-formation.gf-current-pitch .formation-player.formation-card-compacta .formation-player-name {
-  left: 9% !important;
-  right: 9% !important;
-  top: 66% !important;
-  bottom: 16% !important;
   width: auto !important;
-  height: auto !important;
   min-height: 0 !important;
   display: flex !important;
   align-items: center !important;
@@ -707,4 +702,103 @@ html body main.content .public-final-standings p { margin: 8px 0 0 !important; f
 html body main.content .public-teams-uniform > .team-card.is-date-winner { border: 2px solid #91b563 !important; }
 html body main.content .public-winner-label { grid-column: 1; color: #d9f99d !important; -webkit-text-fill-color: #d9f99d !important; font-size: 12px !important; font-weight: 800; }
 html body main.content .public-teams-uniform .is-date-winner .gf-public-team-score { grid-row: 1 / 4; }
+}
+
+@layer properties {
+/* Align compact card content with the artwork in React, PHP and match previews. */
+:is(
+  .gf-player-card > .sorteo-compact-photo[data-player-photo-frame],
+  html body .content :is(.team-formation, .captain-formation-field, .captain-editor-field, .multi-draw-pitch-view)
+    .formation-player.formation-card-sin-stat.formation-card-compacta > .formation-card-photo.is-custom,
+  html body:is(.page-index, .page-historial) main.content .public-teams .team-formation.gf-current-pitch
+    .formation-player.formation-card-compacta > .formation-card-photo.is-custom,
+  .finish-formation-pitch-preview .sorteo-static-player-photo.is-custom
+) {
+  inset: 15.5% 12% auto auto !important;
+  width: var(--gf-pitch-portrait-width, 42%) !important;
+  height: auto !important;
+  aspect-ratio: 1 !important;
+  box-sizing: border-box;
+  overflow: hidden !important;
+  border-radius: 50% !important;
+}
+
+.gf-player-card > .sorteo-compact-photo[data-player-photo-frame],
+html body:is(.page-index, .page-historial) main.content .public-teams .team-formation.gf-current-pitch
+  .formation-player.formation-card-compacta > .formation-card-photo.is-custom {
+  --gf-pitch-portrait-width: 49%;
+}
+
+/* The narrow rating column sits between the inner border and the divider at 27%. */
+:is(
+  .gf-player-card,
+  html body .content :is(.team-formation, .captain-formation-field, .captain-editor-field, .multi-draw-pitch-view)
+    .formation-player.formation-card-sin-stat.formation-card-compacta,
+  .finish-formation-pitch-preview .sorteo-static-player-card
+) {
+  container-type: inline-size;
+}
+
+:is(
+  .gf-player-card > .sorteo-compact-rating,
+  html body .content .formation-player.formation-card-sin-stat.formation-card-compacta
+    > :is(.player-card-rating, .formation-card-position),
+  .finish-formation-pitch-preview .sorteo-static-player-rating
+) {
+  left: 8.5% !important;
+  width: 17% !important;
+  padding: 0 !important;
+  justify-items: center !important;
+}
+
+.gf-player-card > .sorteo-compact-rating {
+  background: transparent;
+  top: 22%;
+}
+
+:is(
+  .gf-player-card > .sorteo-compact-rating,
+  html body .content .formation-player.formation-card-sin-stat.formation-card-compacta > .player-card-rating,
+  body.page-finalizar-partido.page-sorteo-legacy .content .sorteo-team-card .sorteo-static-player-rating
+) > strong {
+  font-size: 16cqw !important;
+  font-variant-numeric: tabular-nums;
+}
+
+:is(
+  .gf-player-card .sorteo-compact-rating [data-sorteo-card-position],
+  html body .content .formation-player.formation-card-sin-stat.formation-card-compacta > .formation-card-position,
+  body.page-finalizar-partido.page-sorteo-legacy .content .sorteo-team-card
+    .sorteo-static-player-rating > span:not(.sorteo-static-player-form)
+) {
+  font-size: 7cqw !important;
+  letter-spacing: 0 !important;
+}
+
+.gf-player-card .sorteo-compact-rating > span {
+  gap: 1cqw;
+}
+
+.gf-player-card .sorteo-compact-rating > span > :last-child {
+  width: 4cqw !important;
+  height: 4cqw !important;
+}
+
+:is(
+  .gf-player-card > .gf-player-name,
+  html body .content :is(.team-formation, .captain-formation-field, .captain-editor-field, .multi-draw-pitch-view)
+    .formation-player.formation-card-sin-stat.formation-card-compacta > .formation-player-name,
+  .finish-formation-pitch-preview .sorteo-static-player-name
+) {
+  inset: 68% 14% auto !important;
+  height: 13% !important;
+  padding-block: 0 !important;
+  align-content: center !important;
+  overflow: hidden;
+}
+
+.gf-player-card > .gf-player-name > .gf-player-name-text {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
 }

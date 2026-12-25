@@ -406,8 +406,15 @@ foreach ($teams as $team) {
     }
 }
 
-foreach ($teams as $team) {
+$substituteLimit = draw_team_substitute_limit();
+$savedBenchCounts = $proposalMode ? [] : repo_match_substitute_counts($matchId);
+foreach ($teams as $index => $team) {
     $starters = array_filter($team, static fn(array $p): bool => empty($p['is_substitute']));
+    if (count($team) - count($starters) > max($substituteLimit, $savedBenchCounts[$index + 1] ?? 0)) {
+        http_response_code(422);
+        echo json_encode(['ok' => false, 'message' => "El máximo es de {$substituteLimit} suplentes por equipo."]);
+        exit;
+    }
     if (!$starters || count(array_filter($starters, static fn(array $p): bool => normalize_assigned_position_legacy((string) ($p['assigned_position'] ?? ''), $p) === 'ARQ')) !== 1) {
         http_response_code(422);
         echo json_encode(['ok' => false, 'message' => 'Cada cancha necesita jugadores y exactamente un arquero.']);

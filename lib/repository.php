@@ -70,6 +70,13 @@ function repo_match_participants(int $matchId): array
     return repo_match_rating_context($stmt->fetchAll(), $matchId);
 }
 
+function repo_match_substitute_counts(int $matchId): array
+{
+    $stmt = db()->prepare('SELECT team_number, COUNT(*) FROM match_players WHERE match_id = ? AND team_number IS NOT NULL AND is_substitute = 1 GROUP BY team_number');
+    $stmt->execute([$matchId]);
+    return array_map('intval', $stmt->fetchAll(PDO::FETCH_KEY_PAIR));
+}
+
 function repo_match_participants_basic(int $matchId): array
 {
     $stmt = db()->prepare(

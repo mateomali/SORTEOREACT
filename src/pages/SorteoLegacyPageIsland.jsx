@@ -185,6 +185,7 @@ function parsePayload(root) {
       hasSavedDraw: parsed.hasSavedDraw === true,
       savedDrawSignature: typeof parsed.savedDrawSignature === 'string' ? parsed.savedDrawSignature : '',
       maxFieldPlayersPerLine: Number(parsed.maxFieldPlayersPerLine || 5),
+      maxTeamSubstitutes: Number.isSafeInteger(parsed.maxTeamSubstitutes) && parsed.maxTeamSubstitutes >= 0 ? parsed.maxTeamSubstitutes : 2,
       numTeams: Math.max(2, Math.min(4, Number(parsed.numTeams || parsed.match?.numTeams || 2))),
       loadError: String(parsed.loadError || ''),
       links: parsed.links || {},
@@ -212,6 +213,7 @@ function parsePayload(root) {
       hasSavedDraw: false,
       savedDrawSignature: '',
       maxFieldPlayersPerLine: 5,
+      maxTeamSubstitutes: 2,
       numTeams: 2,
       loadError: '',
       links: {},
@@ -455,6 +457,13 @@ function normalizeSeparatedPairs(raw) {
       if (!pair[0] || new Set(pair).size !== pair.length || seen.has(key)) return false;
       seen.add(key); return true;
     });
+}
+
+function preparationSnapshot(goalkeeperIds, pairs) {
+  return JSON.stringify({
+    goalkeepers: [...new Set(goalkeeperIds.map(String))].sort(),
+    restrictions: normalizeSeparatedPairs(pairs).map(group => JSON.stringify(group)).sort(),
+  });
 }
 
 function withSeparatedPairs(teams, pairs) {
@@ -2729,9 +2738,16 @@ function navigate(url) {
 function iconPath(name) {
   const paths = {
     arrowLeft: <><path d="m12 19-7-7 7-7" /><path d="M19 12H5" /></>,
+    arrowRight: <><path d="M5 12h14m-7-7 7 7-7 7" /></>,
+    arrowDown: <><path d="M12 5v14m-7-7 7 7 7-7" /></>,
+    check: <path d="m5 12 4 4L19 6" />,
+    pitch: <><rect x="2" y="5" width="20" height="14" rx="2" /><path d="M12 5v14M2 9h3v6H2m20-6h-3v6h3" /><circle cx="12" cy="12" r="2.5" /></>,
+    shield: <path d="M12 22c4-2 8-5 8-11V5l-8-3-8 3v6c0 6 4 9 8 11Z" />,
     calendar: <><path d="M8 2v4" /><path d="M16 2v4" /><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M3 10h18" /></>,
     dice: <><rect x="3" y="3" width="18" height="18" rx="4" /><path d="M8 8h.01" /><path d="M16 8h.01" /><path d="M12 12h.01" /><path d="M8 16h.01" /><path d="M16 16h.01" /></>,
     plus: <><path d="M12 5v14" /><path d="M5 12h14" /></>,
+    list: <><path d="M8 6h12M8 12h12M8 18h12" /><path d="M4 6h.01M4 12h.01M4 18h.01" /></>,
+    users: <><circle cx="9" cy="8" r="3" /><path d="M3 20v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2M16 5a3 3 0 0 1 0 6m2 3a4 4 0 0 1 3 4v2" /></>,
     pencil: <><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></>,
     trash: <><path d="M3 6h18" /><path d="M8 6V4h8v2" /><path d="M6 6l1 16h10l1-16" /></>,
     save: <><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z" /><path d="M17 21v-8H7v8" /><path d="M7 3v5h8" /></>,
@@ -2751,6 +2767,33 @@ function Icon({ name, className = 'h-4 w-4' }) {
     <svg className={className} viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
       {iconPath(name)}
     </svg>
+  );
+}
+
+function DrawStageTitle({ step, icon, id, title, description }) {
+  return (
+    <div className="gf-draw-stage-title">
+      <span className="gf-draw-stage-icon"><Icon name={icon} /></span>
+      <div>
+        <span className="gf-draw-stage-step">Paso {step} de 4</span>
+        <h2 id={id}>{title}</h2>
+        {description && <p>{description}</p>}
+      </div>
+    </div>
+  );
+}
+
+function TeamShirtSelect({ color, label, onChange, isTaken, disabled }) {
+  return (
+    <label className="grid min-w-0 gap-1 text-xs font-bold text-[#173c2e]">
+      {label}
+      <span className="flex min-w-0 items-center gap-2">
+        <span className="gf-draw-team-swatch" style={{ backgroundColor: color.accentHex }} aria-hidden="true" />
+        <select className={`${inputClass} w-full min-w-0`} data-team-shirt value={color.name} disabled={disabled} onChange={event => onChange(event.target.value)}>
+          {teamColorOptions.map(option => <option key={option.name} value={option.name} disabled={isTaken(option.name)}>{option.label}</option>)}
+        </select>
+      </span>
+    </label>
   );
 }
 
@@ -3662,7 +3705,7 @@ function Message({ id, tone, children }) {
   );
 }
 
-function ScoringSettings({ players, mode, onModeChange, discount, onDiscountChange, disabled }) {
+function ScoringSettings({ players, mode, onModeChange, discount, onDiscountChange, disabled, invitationMode = false }) {
   const [previewKey, setPreviewKey] = useState('');
   const raw = players.find(player => playerKey(player) === previewKey) || players[0];
   const changeMode = next => { onModeChange(next); onDiscountChange(next === 'penalty'); };
@@ -3679,15 +3722,19 @@ function ScoringSettings({ players, mode, onModeChange, discount, onDiscountChan
   const columns = mode === 'legacy' ? [...modes, ['legacy', 'Guardado']] : modes;
   const score = (position, calculation) => playerCardRating(adjustedPositionRating({ ...raw, position_rating_mode: calculation, position_rating_discount: calculation === 'legacy' ? discount : calculation === 'penalty' }, position));
   const selectedStyle = { background: '#eef5f1', fontWeight: 700 };
-  return <section className="gf-scoring-settings border-[#b4cbb9]! bg-white! p-3! shadow-none! sm:p-4!" aria-label="Criterios del sorteo">
-    <div className="gf-settings-heading -mx-3 -mt-3 mb-1 rounded-t-md border-b border-[#b4cbb9] bg-[#e5eee2] px-3 py-3 sm:-mx-4 sm:-mt-4 sm:px-4"><h2 className="text-[#173c2e]!">Criterios del sorteo</h2><span className="text-[#395544]!">Para el próximo sorteo</span></div>
+  return <details className="gf-scoring-panel min-w-0 rounded-lg border border-[#b4cbb9] bg-[#e5eee2]" data-invitation-draw-settings={invitationMode || undefined}>
+    <summary className="gf-draw-disclosure">
+      <span>Criterios del sorteo</span>
+      <span className="gf-disclosure-value">{columns.find(([key]) => key === mode)?.[1]}</span>
+    </summary>
+    <section className="gf-scoring-settings border-t border-[#b4cbb9] bg-white" aria-label="Criterios del sorteo">
     <label className="grid min-w-0 gap-1 text-xs font-bold">Cálculo del puntaje<select id="draw-rating-mode" className={inputClass} value={mode} disabled={disabled} onChange={event => changeMode(event.target.value)} aria-describedby="draw-position-rating-help">
       {modes.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
       {mode === 'legacy' ? <option value="legacy">Configuración guardada de esta fecha</option> : null}
     </select></label>
-    <DrawHelp title="Cálculo del puntaje" heading><p id="draw-position-rating-help" className="m-0 text-xs text-[#526b62]">{descriptions[mode]}</p></DrawHelp>
+    <DrawHelp title="Cálculo del puntaje"><p id="draw-position-rating-help" className="m-0 text-xs text-[#526b62]">{descriptions[mode]}</p></DrawHelp>
     <details className="gf-scoring-help" data-player-comparison>
-      <summary>Jugador para comparar</summary>
+      <summary className="gf-draw-disclosure">Jugador para comparar</summary>
       <div className="gf-scoring-help-body">
     {raw ? <>
       <label className="grid min-w-0 gap-1 text-xs font-bold">Jugador para comparar<select className={inputClass} value={playerKey(raw)} onChange={event => setPreviewKey(event.target.value)}>{players.map(player => <option key={playerKey(player)} value={playerKey(player)}>{player.nombre}</option>)}</select></label>
@@ -3720,7 +3767,8 @@ function ScoringSettings({ players, mode, onModeChange, discount, onDiscountChan
         <p className="text-xs text-[#526b62]">Estos porcentajes se usan en el cálculo por habilidad. Si el jugador tiene habilidades parejas, su puntaje general puede ser parecido en varios puestos.</p>
       </div>
     </DrawHelp>
-  </section>;
+    </section>
+  </details>;
 }
 
 function CommunityPlayerPicker({ players, value, onChange, disabled, label = 'Que jugador sos' }) {
@@ -3745,12 +3793,72 @@ function CompactDrawDialog({ open, onClose, title, children }) {
     return () => { dialog.close(); document.body.style.overflow = previousOverflow; };
   }, [open]);
   return <dialog ref={ref} className="gf-compact-dialog" aria-label={title} onCancel={event => { event.preventDefault(); onClose(); }} onClick={event => { if (event.target === event.currentTarget) { const rect = event.currentTarget.getBoundingClientRect(); if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) onClose(); } }}>
-    <header className="gf-compact-dialog-head"><h2>{title}</h2><button type="button" aria-label={`Cerrar ${title}`} onClick={onClose}>×</button></header>
+    <header className="gf-compact-dialog-head"><h2>{title}</h2><button type="button" className="gf-draw-close" aria-label={`Cerrar ${title}`} onClick={onClose}><Icon name="x" /></button></header>
     <div className="gf-compact-dialog-body">{children}</div>
   </dialog>;
 }
 
-function SeparationEditor({ players, pairs, onChange, disabled, proposalMode, numTeams, matchId, csrf, goalkeeperIds, children }) {
+function CopyInvitationLink({ url }) {
+  const [copied, setCopied] = useState(false);
+  const [manualCopy, setManualCopy] = useState(false);
+  const href = new URL(url, window.location.href).href;
+  async function copyLink(event) {
+    const button = event.currentTarget;
+    try {
+      await navigator.clipboard.writeText(href);
+      setCopied(true);
+      return;
+    } catch {
+      // The clipboard API can be unavailable when accessing the server over the local network.
+    }
+    const field = document.createElement('textarea');
+    field.value = href;
+    field.readOnly = true;
+    Object.assign(field.style, { position: 'fixed', left: '-10000px' });
+    document.body.appendChild(field);
+    let didCopy = false;
+    try {
+      field.select();
+      didCopy = document.execCommand('copy');
+    } catch {
+      // Offer the link for manual copying if the browser blocks both APIs.
+    } finally {
+      field.remove();
+      button.focus();
+    }
+    setCopied(didCopy);
+    setManualCopy(!didCopy);
+  }
+  return <>
+    <button className={quietButtonClass} type="button" aria-label="Copiar enlace de invitación" onClick={copyLink}>
+      <Icon name="clipboard" />
+      {copied ? 'Enlace copiado' : 'Copiar enlace'}
+    </button>
+    <span className="sr-only" role="status">{copied ? 'Enlace de invitación copiado' : ''}</span>
+    <CompactDrawDialog open={manualCopy} onClose={() => setManualCopy(false)} title="Copiar enlace de invitación">
+      <label className="grid min-w-0 gap-2 text-sm font-bold">
+        Enlace de invitación
+        <input className={inputClass} readOnly value={href} onFocus={event => event.target.select()} onClick={event => event.target.select()} />
+      </label>
+    </CompactDrawDialog>
+  </>;
+}
+
+function PlayerOptionPhoto({ player }) {
+  return (
+    <span className="relative inline-block size-8 shrink-0 overflow-hidden rounded-full bg-[#edf3ee]" aria-hidden="true">
+      <img
+        className="block size-full object-cover"
+        src={player?.photo_path || 'assets/players/default-player-silhouette.png'}
+        style={playerPhotoPositionStyle(player)}
+        alt=""
+        loading="lazy"
+      />
+    </span>
+  );
+}
+
+function SeparationEditor({ players, pairs, onChange, disabled, proposalMode, numTeams, matchId, csrf, goalkeeperIds, savedPreparation, onSavePreparation, children }) {
   const [selection, setSelection] = useState([]);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -3760,36 +3868,41 @@ function SeparationEditor({ players, pairs, onChange, disabled, proposalMode, nu
   const [restrictionsOpen, setRestrictionsOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
-  const names = new Map(players.map(player => [playerKey(player), player.nombre]));
-  const fingerprint = JSON.stringify({
-    keepers: goalkeeperIds.map(String).sort(),
-    groups: pairs.map(group => group.map(String).sort().join(',')).sort(),
-  });
-  const [savedFingerprint, setSavedFingerprint] = useState(fingerprint);
-  const hasChanges = fingerprint !== savedFingerprint;
-  useEffect(() => { setMessage(''); }, [fingerprint]);
+  const playersById = new Map(players.map(player => [playerKey(player), player]));
+  const playerName = id => playersById.get(id)?.nombre;
+  const restrictionPlayer = id => (
+    <span className="inline-flex min-w-0 items-center gap-2">
+      <PlayerOptionPhoto player={playersById.get(id)} />
+      <span className="wrap-anywhere">{playerName(id) || `Jugador ${id}`}</span>
+    </span>
+  );
+  const snapshot = preparationSnapshot(goalkeeperIds, pairs);
+  const hasChanges = snapshot !== savedPreparation;
+  useEffect(() => { setMessage(''); }, [snapshot]);
   const group = selection;
   const exists = pairs.some(pair => JSON.stringify([...pair].sort()) === JSON.stringify([...group].sort()));
   async function save() {
     if (!hasChanges || saving || disabled) return;
-    const submittedFingerprint = fingerprint;
     setSaving(true); setMessage('');
     try {
       const response = await fetch('guardar_separaciones.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ match_id: matchId, csrf, separated_pairs: pairs, goalkeeper_ids: goalkeeperIds }) });
       const result = await response.json();
       if (!response.ok || !result.ok) throw new Error(result.message || 'No se pudieron guardar las restricciones.');
-      setSavedFingerprint(submittedFingerprint);
+      onSavePreparation(snapshot);
       setMessage('Arqueros y restricciones guardados para esta fecha.');
     } catch (error) { setMessage(error.message); }
     finally { setSaving(false); }
   }
-  return <section className="gf-separation-settings border-[#d5c49b]! bg-[#fffdf7]! p-3! shadow-none! sm:p-4!" aria-label="Separar jugadores">
-    <div className="gf-settings-heading -mx-3 -mt-3 rounded-t-md border-b border-[#d5c49b] bg-[#f1e8d2] px-3 py-2 sm:-mx-4 sm:-mt-4 sm:px-4"><h3 className="text-[#574321]!">Arqueros y restricciones</h3></div>
+  return <section className="gf-separation-settings" aria-label="Separar jugadores">
+    <div className="gf-settings-heading"><h3>Arqueros y restricciones</h3></div>
     {children}
+    <div className="gf-restriction-task">
     <div className="gf-restriction-section-heading"><h3>Restricciones <span>({pairs.length})</span></h3><DrawHelp title="Cómo funcionan las separaciones" modalOnly compact><p className="m-0 text-xs text-[#695631]">Añadí entre 2 y {numTeams} jugadores. Ninguno de los integrantes del grupo podrá compartir equipo.</p><p>Cada integrante del grupo debe quedar en un equipo distinto. Se aplican al generar; los equipos actuales conservan su distribución hasta que hagas un intercambio o un nuevo sorteo. {proposalMode ? 'Estas reglas se usan en esta propuesta.' : 'Podés guardarlas antes del sorteo y reutilizarlas en esta fecha.'}</p></DrawHelp></div>
+    <p className="gf-draw-task-description">Opcional · Jugadores en equipos distintos.</p>
     <div className="gf-restriction-actions">
-      <button type="button" className={`${secondaryButtonClass} gf-restriction-create`} disabled={disabled || saving || pairs.length >= 100} onClick={() => { setQuery(''); setPickerOpen(true); }} aria-haspopup="dialog"><Icon name="plus" />Crear restricción</button>
-      <button type="button" className="gf-restriction-review" onClick={() => setRestrictionsOpen(true)} aria-haspopup="dialog" aria-expanded={restrictionsOpen}><span>Ver restricciones ({pairs.length})</span><span aria-hidden="true">›</span></button>
+      <button type="button" className={secondaryButtonClass} disabled={disabled || saving || pairs.length >= 100} onClick={() => { setQuery(''); setPickerOpen(true); }} aria-haspopup="dialog"><Icon name="plus" /><span>Nueva restricción</span></button>
+      {pairs.length > 0 && <button type="button" className={quietButtonClass} onClick={() => setRestrictionsOpen(true)} aria-haspopup="dialog" aria-expanded={restrictionsOpen}><Icon name="list" /><span>Ver restricciones ({pairs.length})</span></button>}
+    </div>
     </div>
     <CompactDrawDialog open={pickerOpen} onClose={() => setPickerOpen(false)} title="Jugadores que no pueden compartir equipo">
       <div className="gf-restriction-picker">
@@ -3798,11 +3911,11 @@ function SeparationEditor({ players, pairs, onChange, disabled, proposalMode, nu
         <div className="gf-restriction-results" role="group" aria-label="Jugadores para la restricción">
           {filteredPlayers.map(player => { const id = playerKey(player), checked = group.includes(id); return <label key={id} className="gf-restriction-player" data-selected={checked}>
             <input type="checkbox" data-restriction-player={id} checked={checked} disabled={disabled || saving || (!checked && group.length >= numTeams)} onChange={() => togglePlayer(id)} aria-label={`Seleccionar a ${player.nombre}`} />
-            <span>{player.nombre}</span>
+            {restrictionPlayer(id)}
           </label>; })}
           {!filteredPlayers.length && <p role="status">No hay jugadores con ese nombre.</p>}
         </div>
-        {group.length > 0 && <ul aria-label="Jugadores de la nueva restricción" className="gf-restriction-selected">{group.map(id => <li key={id}><span>{names.get(id) || `Jugador ${id}`}</span><button type="button" disabled={disabled || saving} aria-label={`Quitar del grupo a ${names.get(id) || id}`} title="Quitar del grupo" onClick={() => togglePlayer(id)}><Icon name="trash" /></button></li>)}</ul>}
+        {group.length > 0 && <ul aria-label="Jugadores de la nueva restricción" className="gf-restriction-selected">{group.map(id => <li key={id}>{restrictionPlayer(id)}<button type="button" disabled={disabled || saving} aria-label={`Quitar del grupo a ${playerName(id) || id}`} title="Quitar del grupo" onClick={() => togglePlayer(id)}><Icon name="trash" /></button></li>)}</ul>}
         {exists && <p role="alert">Ese grupo ya tiene una restricción.</p>}
         <footer className="gf-restriction-confirm">
           <button type="button" className={quietButtonClass} onClick={() => setPickerOpen(false)}>Cancelar</button>
@@ -3811,7 +3924,15 @@ function SeparationEditor({ players, pairs, onChange, disabled, proposalMode, nu
       </div>
     </CompactDrawDialog>
     <CompactDrawDialog open={restrictionsOpen} onClose={() => setRestrictionsOpen(false)} title="Estos jugadores no pueden jugar juntos">
-    {pairs.length ? <ul className="m-0 grid list-none gap-2 p-0">{pairs.map((rule, index) => <li key={rule.join('-')} className="flex flex-wrap items-center justify-between gap-2 border-t border-[#d7e6df] pt-2"><span>{rule.map(id => names.get(id) || `Jugador ${id}`).join(' y ')}{rule.some(id => !names.has(id)) ? ' (se aplica a los convocados)' : ''}</span><button type="button" className="gf-remove-restriction" disabled={disabled || saving} onClick={() => { onChange(pairs.filter((_, i) => i !== index)); setMessage('Cambios sin guardar.'); }} aria-label={`Quitar separación entre ${rule.map(id => names.get(id) || id).join(' y ')}`}>×</button></li>)}</ul> : null}
+    {pairs.length ? <ul className="m-0 grid list-none gap-2 p-0">{pairs.map((rule, index) => (
+      <li key={rule.join('-')} className="flex items-start justify-between gap-2 border-t border-[#d7e6df] pt-2">
+        <div className="grid min-w-0 gap-1">
+          {rule.map(id => <div key={id}>{restrictionPlayer(id)}</div>)}
+          {rule.some(id => !playersById.has(id)) && <small>Se aplica a los convocados.</small>}
+        </div>
+        <button type="button" className="gf-remove-restriction" disabled={disabled || saving} onClick={() => { onChange(pairs.filter((_, i) => i !== index)); setMessage('Cambios sin guardar.'); }} aria-label={`Quitar separación entre ${rule.map(id => playerName(id) || id).join(' y ')}`}>×</button>
+      </li>
+    ))}</ul> : null}
       {!pairs.length && <p>No hay restricciones agregadas.</p>}
     </CompactDrawDialog>
     {!proposalMode && matchId > 0 && (hasChanges || saving) && <button type="button" className={`${primaryButtonClass} gf-preparation-save`} aria-label="Guardar arqueros y restricciones" disabled={disabled || saving || !hasChanges} onClick={save}><Icon name="save" />{saving ? 'Guardando…' : 'Guardar cambios'}</button>}
@@ -4052,7 +4173,7 @@ export function SorteoLegacyPageIsland({ root }) {
     return next;
   }, [initialTeams]);
   const [players, setPlayers] = useState(() => payload.players.map(normalizePlayer));
-  const [manualGoalkeepers, setManualGoalkeepers] = useState(() => payload.savedGoalkeeperIds === null ? initialManualGoalkeepers(payload.players.map(normalizePlayer)) : Object.fromEntries(payload.savedGoalkeeperIds.map(id => [id, true])));
+  const [manualGoalkeepers, setManualGoalkeepers] = useState(() => payload.savedGoalkeeperIds == null ? initialManualGoalkeepers(players) : Object.fromEntries(payload.savedGoalkeeperIds.map(id => [id, true])));
   const [numTeams] = useState(payload.numTeams);
   const [maxDiff, setMaxDiff] = useState(FOOTBALL_BALANCE_MARGIN);
   const [autoBalance, setAutoBalance] = useState(true);
@@ -4069,10 +4190,14 @@ export function SorteoLegacyPageIsland({ root }) {
   const [potsMessage, setPotsMessage] = useState('');
   const [generatedPots, setGeneratedPots] = useState(payload.generatedPots);
   const [separatedPairs, setSeparatedPairs] = useState(payload.separatedPairs);
+  const goalkeeperIds = Object.keys(manualGoalkeepers);
+  const [savedPreparation, setSavedPreparation] = useState(() => preparationSnapshot(goalkeeperIds, separatedPairs));
   const [sortKey, setSortKey] = useState('nombre');
   const [sortDirection, setSortDirection] = useState(1);
   const [teams, setTeams] = useState(() => (initialTeams.length ? initialTeams.map(team => team.filter(player => !Number(player.is_substitute))) : null));
   const [benches, setBenches] = useState(() => Object.fromEntries(initialTeams.map((team, index) => [index, team.filter(player => Number(player.is_substitute))])));
+  const [benchPickerTeam, setBenchPickerTeam] = useState(null);
+  const [benchPickerError, setBenchPickerError] = useState('');
   const [assignments, setAssignments] = useState(() => initialAssignments);
   const [teamColors, setTeamColors] = useState(() => Array.from(
     { length: payload.numTeams },
@@ -4089,6 +4214,7 @@ export function SorteoLegacyPageIsland({ root }) {
   const [playerExchanges, setPlayerExchanges] = useState([]);
   const [error, setError] = useState(payload.loadError);
   const [success, setSuccess] = useState('');
+  const [drawResultDetails, setDrawResultDetails] = useState('');
   const [generating, setGenerating] = useState(false);
   const [generationStage, setGenerationStage] = useState('');
   const [generationProgress, setGenerationProgress] = useState(0);
@@ -4602,7 +4728,9 @@ export function SorteoLegacyPageIsland({ root }) {
         ? ` Arqueros de emergencia: ${prepared.emergencyGoalkeepers.map((player) => player.nombre).join(', ')}.`
         : '';
       const balanceMessage = `Mejor resultado encontrado entre ${result.evaluatedCandidates} combinaciones validas, equilibrando defensa, medio y ataque. Diferencia de despliegue: ${result.evaluation.enduranceGap.toFixed(2)}. Diferencia de puntos: ${result.evaluation.diff.toFixed(2)}.`;
-      setSuccess(`${autoBalance ? `Equilibrio automático: margen ${result.usedMaxDiff.toFixed(1)} entre los candidatos encontrados. ` : ''}${pots ? 'Sorteo por potes con compensación de cantidad y fuerza. ' : ''}${balanceMessage}${emergencyMessage}${result.evaluation.diff > (autoBalance ? FOOTBALL_BALANCE_MARGIN : Number(maxDiff)) + 1e-6 ? ' No se encontró un reparto dentro del margen solicitado; se muestra el mejor encontrado.' : ''}`);
+      const marginExceeded = result.evaluation.diff > (autoBalance ? FOOTBALL_BALANCE_MARGIN : Number(maxDiff)) + 1e-6;
+      setDrawResultDetails(`${autoBalance ? `Equilibrio automático: margen ${result.usedMaxDiff.toFixed(1)} entre los candidatos encontrados. ` : ''}${pots ? 'Sorteo por potes con compensación de cantidad y fuerza. ' : ''}${balanceMessage}`);
+      setSuccess(`Equipos generados.${emergencyMessage}${marginExceeded ? ' Se muestra el mejor reparto encontrado, fuera del margen solicitado.' : ''}`);
       return result.teams;
     } catch (error) {
       setError(error.message || 'No se pudo generar el sorteo. Intentá nuevamente.');
@@ -4917,6 +5045,7 @@ export function SorteoLegacyPageIsland({ root }) {
   }, [assignments, drawAnalysis, lockedPlayerPositions, maxDiff, teamFormations, teams, separatedPairs, autoBalance]);
 
   const setTeamColor = (teamIndex, colorName) => {
+    if (teamColors[teamIndex] === colorName) return;
     if (teamColorTaken(colorName, teamIndex)) {
       setError('Cada equipo necesita un color de camiseta distinto.');
       return;
@@ -5823,14 +5952,22 @@ export function SorteoLegacyPageIsland({ root }) {
     };
   });
 
-  const changeBenchStatus = (teamIndex, player, toBench) => {
+  const changeBenchStatus = (teamIndex, player, toBench, reportError = setError) => {
     const team = teams?.[teamIndex] || [];
     const key = playerKey(player);
     const reserve = benches[teamIndex] || [];
     if (!(toBench ? team : reserve).some(item => playerKey(item) === key)) return;
+    if (toBench && reserve.length >= payload.maxTeamSubstitutes) {
+      reportError(`El máximo es de ${payload.maxTeamSubstitutes} suplentes por equipo.`);
+      return;
+    }
+    if (toBench && payload.invitationMode && manualGoalkeepers[key]) {
+      reportError('El arquero definido para la fecha debe permanecer en cancha.');
+      return;
+    }
     const remaining = toBench ? team.filter(item => playerKey(item) !== key) : [...team, player];
     if (!remaining.length) {
-      setError('Debe quedar al menos un jugador en la cancha.');
+      reportError('Debe quedar al menos un jugador en la cancha.');
       return;
     }
     const locks = { ...lockedPlayerPositions };
@@ -5840,7 +5977,7 @@ export function SorteoLegacyPageIsland({ root }) {
     const reorganized = preferred?.assignments || buildTeamAssignment(remaining, assignments);
     if (!fieldLineCountsFitLimits(teamLineCounts(remaining, reorganized), remaining.length)
       || remaining.some(item => locks[playerKey(item)] && reorganized[playerKey(item)] !== locks[playerKey(item)])) {
-      setError('No se puede reorganizar la cancha con estas posiciones bloqueadas. Desbloque\u00e1 una posici\u00f3n e intent? de nuevo.');
+      reportError('No se puede dejar una formación válida con los jugadores restantes. Revisá sus puestos y las posiciones bloqueadas.');
       return;
     }
     pushUndo(teamIndex);
@@ -5860,6 +5997,7 @@ export function SorteoLegacyPageIsland({ root }) {
     markDrawDirty(true);
     setError('');
     setSuccess(`${player.nombre} ${toBench ? 'pas\u00f3 al banco' : 'volvi\u00f3 a la cancha'}. Se reorganiz\u00f3 el equipo.`);
+    return true;
   };
 
   useEffect(() => { setExchangeFilter('same'); }, [preview?.player?.id, mobileMoveSource?.playerKey]);
@@ -6478,9 +6616,14 @@ export function SorteoLegacyPageIsland({ root }) {
     panel?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, [analysisVisible]);
 
+  const currentDrawStep = teams
+    ? displayedSaveState === 'saved' ? 4 : 3
+    : drawReadiness.ready ? 2 : 1;
+
   return (
     <section
-      className={`sorteo-page sorteo-react-page mx-auto grid w-full max-w-7xl gap-3 px-3 py-3 text-[#07130f] sm:px-5 lg:gap-4 lg:py-5 ${!isFormationEditor ? `gf-draw-workflow ${payload.invitationMode ? '' : 'gf-draw-admin'} rounded-lg bg-[#eef1eb] p-2! sm:p-4!` : mobileMoveSource ? 'max-[760px]:pb-56' : teams ? 'max-[760px]:pb-32' : ''}`}
+      className={`sorteo-page sorteo-react-page mx-auto grid w-full max-w-7xl gap-3 px-3 py-3 text-[#07130f] sm:px-5 lg:gap-4 lg:py-5 ${!isFormationEditor ? `gf-draw-workflow gf-draw-interface ${payload.invitationMode ? '' : 'gf-draw-admin'}` : mobileMoveSource ? 'max-[760px]:pb-56' : teams ? 'max-[760px]:pb-32' : ''}`}
+      data-draw-stage={teams ? 'teams' : 'setup'}
       onDragOver={(event) => {
         if (!dragState) return;
         event.preventDefault();
@@ -6493,12 +6636,14 @@ export function SorteoLegacyPageIsland({ root }) {
         setDragHoverTarget(null);
       }}
     >
-      <div className={`grid gap-3 rounded-lg border border-[#d7e6df] bg-white p-3 shadow-sm sm:p-4 ${!isFormationEditor && !payload.invitationMode ? 'gf-flow-intro border-[#204735]! bg-[#204735]! shadow-none! [&_.gf-workflow-header_h1]:text-white! [&_.gf-workflow-header_p]:text-[#e2ebdf]! [&_.gf-match-summary_span]:text-[#d1dfcd]! [&_[data-draw-status]]:bg-[#e5efdf]! [&_[data-draw-status]]:text-[#204735]! [&_.gf-workflow-progress]:border-[#66816c]! [&_.gf-workflow-progress_li]:border-[#66816c]! [&_.gf-workflow-progress_li]:text-[#d1dfcd]! [&_.gf-workflow-progress_li[data-complete=true]]:text-white! [&_.gf-workflow-progress_li[aria-current=step]]:border-[#dcebcf]! [&_.gf-workflow-progress_li[aria-current=step]]:text-white!' : ''}`}>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <button className={quietButtonClass} title={payload.invitationMode ? "Volver al inicio" : "Volver a fechas"} type="button" onClick={() => navigate(payload.links?.back || 'editar_partidos.php')}>
+      <div className={`grid gap-3 rounded-lg border border-[#d7e6df] bg-white p-3 shadow-sm sm:p-4 ${!isFormationEditor ? 'gf-flow-intro' : ''}`}>
+        <div className={`gf-draw-header-tools relative flex flex-wrap items-center justify-between gap-2 ${!isFormationEditor && !payload.invitationMode ? 'pe-12' : ''}`}>
+          <button className={`${quietButtonClass} gf-draw-back`} title={payload.invitationMode ? "Volver al inicio" : "Volver a fechas"} type="button" onClick={() => navigate(payload.links?.back || 'editar_partidos.php')}>
             <Icon name="arrowLeft" />
             <span className="gf-mobile-icon-label">{payload.invitationMode ? 'Volver al inicio' : 'Volver a fechas'}</span>
           </button>
+          <div className="gf-draw-header-actions flex min-w-0 flex-wrap items-center justify-end gap-2">
+          {payload.invitationUrl && <CopyInvitationLink key={payload.invitationUrl} url={payload.invitationUrl} />}
           {payload.match && payload.links?.finish ? (
             <button className={secondaryButtonClass} type="button" onClick={() => navigate(payload.links?.finish)}>
               <Icon name="calendar" />
@@ -6510,6 +6655,18 @@ export function SorteoLegacyPageIsland({ root }) {
               Agregar jugador
             </button>
           ) : null}
+          {!isFormationEditor && !payload.invitationMode && <div className="absolute end-0 top-0"><DrawHelp title="Información del sorteo" modalOnly compact>
+            <p className="m-0">{selectedPlayers.length} jugadores · {numTeams} equipos · {drawReadiness.teamSizeLabel}{drawAnalysis ? ` · Diferencia ${drawAnalysis.diff.toFixed(1)} puntos` : ''} · Media GEN {selectedPlayers.length ? playerCardRating(selectedAverageRating) : '—'}</p>
+            <ol className="gf-workflow-progress" aria-label="Progreso del sorteo">
+              <li data-step="players" data-complete={selectedPlayers.length > 0}><span>{selectedPlayers.length ? '✓' : '○'}</span> Jugadores</li>
+              <li data-step="goalkeepers" data-complete={selectedGoalkeepers.length === numTeams || Boolean(teams)}><span>{selectedGoalkeepers.length === numTeams || teams ? '✓' : '○'}</span> Arqueros</li>
+              <li data-step="teams" aria-current={!formationsReady ? 'step' : undefined}><span>{formationsReady ? '✓' : '●'}</span> Equipos</li>
+              <li data-step="formations" aria-current={formationsReady ? 'step' : undefined}><span>{formationsReady ? '●' : '🔒'}</span> Formaciones</li>
+            </ol>
+            <p className="m-0">{formationsReady ? 'Equipos guardados. Continuá con las formaciones.' : hasSavedDraw ? 'Guardá los cambios para continuar a Formaciones.' : 'Guardá los equipos para continuar a Formaciones.'}</p>
+            {payload.invitationUrl && <p className="m-0">El enlace de invitación permite generar y exportar equipos.</p>}
+          </DrawHelp></div>}
+          </div>
         </div>
 
         {payload.invitationMode ? <>
@@ -6581,37 +6738,48 @@ export function SorteoLegacyPageIsland({ root }) {
         </header>
         ) : (
         <header className="gf-workflow-header [&_*]:[-webkit-text-fill-color:currentColor]!">
-          <div className="gf-heading-row"><h1>Generador GOODFELLAS</h1><strong data-draw-status>{teams ? saveStateLabel : drawReadiness.ready ? 'Listo para generar' : 'Revisar preparación'}</strong></div>
-          {payload.match ? <p>{payload.match.title} · {payload.match.matchDate}</p> : null}
-          <p className="gf-match-summary">{selectedPlayers.length} jugadores · {numTeams} equipos · {drawReadiness.teamSizeLabel}{drawAnalysis ? ` · Diferencia ${drawAnalysis.diff.toFixed(1)}` : ''} <span>· Media GEN {selectedPlayers.length ? playerCardRating(selectedAverageRating) : '—'}</span></p>
-          <ol className="gf-workflow-progress" aria-label="Progreso del sorteo">
-            <li data-step="players" data-complete={selectedPlayers.length > 0}><span>{selectedPlayers.length ? '✓' : '○'}</span> Jugadores</li>
-            <li data-step="goalkeepers" data-complete={selectedGoalkeepers.length === numTeams || Boolean(teams)}><span>{selectedGoalkeepers.length === numTeams || teams ? '✓' : '○'}</span> Arqueros</li>
-            <li data-step="teams" aria-current={!formationsReady ? 'step' : undefined}><span>{formationsReady ? '✓' : '●'}</span> Equipos</li>
-            <li data-step="formations" aria-current={formationsReady ? 'step' : undefined}><span>{formationsReady ? '●' : '🔒'}</span> Formaciones</li>
-          </ol>
-          <DrawHelp title="Siguiente paso"><p className="gf-next-step">{payload.invitationMode ? 'Genera tus equipos y exportalos como imagen o texto.' : formationsReady ? 'Equipos guardados. Continuá con las formaciones.' : hasSavedDraw ? 'Guardá los cambios para continuar a Formaciones.' : 'Guardá los equipos para continuar a Formaciones.'}</p></DrawHelp>
+          <div className="gf-heading-row">
+            <div className="min-w-0">
+              <h1>Sorteo de equipos</h1>
+              {payload.match ? <p>{payload.match.title} · {payload.match.matchDate}</p> : null}
+            </div>
+            <p data-draw-status role="status" data-ready={drawReadiness.ready}>{teams ? saveStateLabel : drawReadiness.ready ? 'Listo para generar' : 'Revisar preparación'}</p>
+          </div>
           {!payload.invitationMode && (formationsReady && formationsUrl ? <button type="button" className={secondaryButtonClass} onClick={() => navigate(formationsUrl)}>Configurar formaciones →</button> : null)}
         </header>
 
         )}
-        {payload.invitationUrl ? <div className="gf-draw-invite">
-          <label htmlFor="gf-draw-invite-url">Enlace de invitación para generar y exportar equipos</label>
-          <div className="gf-draw-invite-row">
-            <input id="gf-draw-invite-url" readOnly aria-label="Enlace de invitación" className="min-h-11 min-w-0 rounded border border-[#adc8bb] bg-white px-3" value={new URL(payload.invitationUrl, window.location.href).href} onFocus={event => event.target.select()} />
-            <button type="button" className={quietButtonClass} aria-label="Copiar enlace de invitación" onClick={async event => { const button = event.currentTarget; try { await navigator.clipboard.writeText(new URL(payload.invitationUrl, window.location.href).href); button.textContent = 'Enlace copiado'; } catch { button.textContent = 'Seleccioná y copiá el enlace'; } }}>Copiar enlace</button>
-          </div>
-        </div> : null}
+        {!isFormationEditor && <nav className="gf-draw-section-nav" aria-label="Secciones del sorteo">
+          {[
+            { target: 'preparacion-sorteo', label: 'Preparación', done: drawReadiness.ready || Boolean(teams) },
+            { target: 'configuracion-sorteo', label: 'Sorteo', done: Boolean(teams) },
+            { target: 'equipos-generados', label: 'Equipos', pending: !teams, done: Boolean(teams) && displayedSaveState === 'saved' },
+            { target: 'download-controls', label: payload.invitationMode ? 'Exportar y postular' : 'Guardar y exportar', pending: !teams },
+          ].map(({ target, label, done, pending }, index) => {
+            const current = currentDrawStep === index + 1;
+            const marker = <span className="gf-draw-nav-marker" aria-hidden="true">{done ? <Icon name="check" /> : index + 1}</span>;
+            return pending ? (
+              <span key={target} className="gf-draw-nav-pending">{marker}{label}<span className="sr-only">, disponible después del sorteo</span></span>
+            ) : (
+              <a key={target} href={`#${target}`} aria-current={current ? 'step' : undefined} aria-label={label} aria-describedby={current ? 'gf-draw-current-step' : undefined}>
+                {marker}<span>{label}{current && <small id="gf-draw-current-step">Siguiente paso</small>}</span><Icon name="arrowDown" />
+              </a>
+            );
+          })}
+        </nav>}
       </div>
 
       <div className={`grid min-w-0 gap-4 ${isFormationEditor ? '' : 'gf-workflow-body'}`}>
         <main className={`grid min-w-0 content-start gap-4 ${isFormationEditor ? '' : 'gf-workflow-main'}`}>
-        {!isFormationEditor && !payload.invitationMode ? <h2 className="gf-draw-preparation-heading">Preparación del sorteo</h2> : null}
-        {!isFormationEditor ? <div className="grid min-w-0 content-start gap-4" data-draw-preparation>
-        {!payload.invitationMode ? <ScoringSettings players={selectedPlayers} mode={positionRatingMode} onModeChange={setPositionRatingMode} discount={positionRatingDiscount} onDiscountChange={setPositionRatingDiscount} disabled={generating || savingDraw || payload.proposalMode} /> : null}
+        <div className={isFormationEditor ? 'contents' : 'gf-draw-preparation-column gf-draw-stage'} data-draw-current={currentDrawStep === 1} aria-labelledby={isFormationEditor ? undefined : 'titulo-preparacion-sorteo'}>
+        {!isFormationEditor ? <header className="gf-draw-stage-header" id="preparacion-sorteo">
+          <DrawStageTitle step={1} icon="users" id="titulo-preparacion-sorteo" title="Preparación" description={payload.invitationMode ? 'Arqueros y restricciones de la fecha.' : 'Revisá el plantel y elegí los arqueros.'} />
+        </header> : null}
+        {!isFormationEditor ? <div className="gf-draw-preparation-tools grid min-w-0 content-start gap-4" data-draw-preparation>
         {!isFormationEditor && !payload.proposalMode ? (
         <aside className="gf-player-preparation gf-roster-summary">
-          <button className="gf-roster-summary-button" type="button" onClick={() => setPlayersPanelOpen(true)} aria-haspopup="dialog" aria-expanded={playersPanelOpen}>Ver {selectedPlayers.length} jugadores seleccionados<Icon name="users" /></button>
+          <h3>Jugadores de la fecha</h3>
+          <button className={`${quietButtonClass} gf-roster-summary-button`} type="button" onClick={() => setPlayersPanelOpen(true)} aria-haspopup="dialog" aria-expanded={playersPanelOpen}>Ver {selectedPlayers.length} jugadores seleccionados<Icon name="arrowRight" /></button>
           <CompactDrawDialog open={playersPanelOpen} onClose={() => setPlayersPanelOpen(false)} title="Jugadores de la fecha">
               {!lockedMatch && <label className={quietButtonClass}>Importar CSV<input className="sr-only" type="file" accept=".csv" onChange={importPlayersCsv} /></label>}
               {!lockedMatch ? (
@@ -6713,6 +6881,7 @@ export function SorteoLegacyPageIsland({ root }) {
           </CompactDrawDialog>
         </aside>
         ) : null}
+        {!payload.invitationMode ? <ScoringSettings players={selectedPlayers} mode={positionRatingMode} onModeChange={setPositionRatingMode} discount={positionRatingDiscount} onDiscountChange={setPositionRatingDiscount} disabled={generating || savingDraw || payload.proposalMode} /> : null}
         </div> : null}
 
           {payload.invitationMode && invitationBuildMode === 'manual' ? <InvitationManualRoster
@@ -6741,13 +6910,24 @@ export function SorteoLegacyPageIsland({ root }) {
               return '';
             }}
           /> : null}
-          <SeparationEditor numTeams={numTeams} matchId={payload.matchId} goalkeeperIds={Object.keys(manualGoalkeepers).filter(id => manualGoalkeepers[id])} csrf={payload.potsCsrf} players={players} pairs={separatedPairs} disabled={generating || savingDraw} proposalMode={payload.proposalMode || payload.invitationMode} onChange={pairs => { setSeparatedPairs(pairs); markDrawDirty(true); }} >
-            <div className="gf-goalkeeper-preparation grid gap-3! rounded-md border border-[#c3cebd]! bg-[#f0f3ed]! p-3!">
+          <SeparationEditor
+            numTeams={numTeams} matchId={payload.matchId} goalkeeperIds={goalkeeperIds}
+            csrf={payload.potsCsrf} players={players} pairs={separatedPairs}
+            savedPreparation={savedPreparation} onSavePreparation={setSavedPreparation}
+            disabled={generating || savingDraw} proposalMode={payload.proposalMode || payload.invitationMode}
+            onChange={pairs => { setSeparatedPairs(pairs); markDrawDirty(true); }}
+          >
+            <div className="gf-goalkeeper-preparation grid gap-3 rounded-md">
               <div className="gf-keeper-heading">
-                <div className="gf-keeper-title"><h3>Arqueros{preparationGoalkeepersReady && <span aria-label="Arqueros definidos"> ✓</span>}</h3><DrawHelp title="Arqueros de la fecha" modalOnly compact><p>Se eligen antes de realizar el sorteo.</p></DrawHelp></div>
+                <div className="gf-keeper-title"><h3><Icon name="shield" />Arqueros{preparationGoalkeepersReady && <span aria-label="Arqueros definidos"> ✓</span>}</h3><DrawHelp title="Arqueros de la fecha" modalOnly compact><p>Se eligen antes de realizar el sorteo.</p></DrawHelp></div>
                 <div className="gf-keeper-controls">
                   <span className="gf-keeper-count" data-ready={goalkeeperPanelCollapsed ? preparationGoalkeepersReady : selectedGoalkeepers.length === numTeams}>{goalkeeperPanelCollapsed ? preparationGoalkeepers.length : selectedGoalkeepers.length}/{numTeams}</span>
-                  {!payload.invitationMode && (!isFormationEditor || teams) ? <button className={`${quietButtonClass} gf-keeper-edit`} title={goalkeeperPanelOpen ? "Cerrar edicion de arqueros" : "Editar arqueros"} type="button" onClick={() => setGoalkeeperPanelOpen(open => !open)} aria-expanded={goalkeeperPanelOpen}><Icon name={goalkeeperPanelOpen ? 'x' : 'pencil'} /><span className="sr-only">{goalkeeperPanelOpen ? 'Cerrar' : 'Editar'}</span></button> : null}
+                  {!payload.invitationMode && (!isFormationEditor || teams) ? (
+                    <button className={`${quietButtonClass} gf-keeper-edit ${goalkeeperPanelOpen ? 'gf-draw-close' : ''}`} type="button" aria-label={goalkeeperPanelOpen ? 'Cerrar' : 'Editar'} onClick={() => setGoalkeeperPanelOpen(open => !open)} aria-expanded={goalkeeperPanelOpen}>
+                      <Icon name={goalkeeperPanelOpen ? 'x' : 'pencil'} />
+                      {!goalkeeperPanelOpen && !isFormationEditor && <span>Editar</span>}
+                    </button>
+                  ) : null}
                 </div>
               </div>
               {goalkeeperPanelCollapsed ? (
@@ -6764,7 +6944,7 @@ export function SorteoLegacyPageIsland({ root }) {
                       <button key={value} type="button" role="tab" aria-selected={goalkeeperTab === value} aria-controls="goalkeeper-options" id={`goalkeeper-tab-${value}`} className={`${quietButtonClass} ${goalkeeperTab === value ? 'border-[#063d2b] text-[#063d2b]' : ''}`} onClick={() => setGoalkeeperTab(value)}>{label}</button>
                     ))}
                   </div>
-                  <div id="goalkeeper-options" role="tabpanel" aria-labelledby={`goalkeeper-tab-${goalkeeperTab}`} className="grid max-h-44 gap-1.5 overflow-auto sm:grid-cols-2 xl:grid-cols-3">
+                  <div id="goalkeeper-options" role="tabpanel" aria-labelledby={`goalkeeper-tab-${goalkeeperTab}`} className="grid max-h-48 grid-cols-[minmax(0,1fr)] gap-1.5 overflow-auto">
                     {goalkeeperOptions.length ? goalkeeperOptions.map((player) => {
                       const key = playerKey(player);
                       const checked = manualGoalkeepers[key] === true;
@@ -6782,10 +6962,10 @@ export function SorteoLegacyPageIsland({ root }) {
                             onChange={() => toggleManualGoalkeeper(player)}
                           />
                           <span className="min-w-0">
-                            <strong className="block truncate text-sm font-black text-[#07130f]">{player.nombre}</strong>
-                            <small className="block truncate text-[11px] font-extrabold text-[#526b62]">{player.posicion}</small>
+                            <strong className="block wrap-anywhere text-sm font-black text-[#07130f]">{player.nombre}</strong>
+                            <small className="block wrap-anywhere text-[11px] font-extrabold text-[#526b62]">{player.posicion}</small>
                           </span>
-                          <span className="rounded border border-[#d7e6df] bg-[#f8fbfa] px-2 py-1 text-[11px] font-black text-[#063d2b]">
+                          <span className="rounded border border-[#d7e6df] bg-[#f8fbfa] px-2 py-1 text-[11px] font-black whitespace-nowrap text-[#063d2b]">
                             ARQ {playerCardRating(adjustedPositionRatingForTeamSize(player, 'ARQ', playersPerTeam))}
                           </span>
                         </label>
@@ -6800,21 +6980,41 @@ export function SorteoLegacyPageIsland({ root }) {
               )}
             </div>
           </SeparationEditor>
+        </div>
           {!isFormationEditor ? (
-          <div className="gf-generation-panel grid gap-4! rounded-lg border border-[#a8bfae]! p-3! sm:p-4! [&_.draw-pots-section-title]:-mx-3! [&_.draw-pots-section-title]:-mt-3! [&_.draw-pots-section-title]:rounded-t-md [&_.draw-pots-section-title]:border-0! [&_.draw-pots-section-title]:bg-[#204735]! [&_.draw-pots-section-title]:p-3! [&_.draw-pots-section-title]:text-base! [&_.draw-pots-section-title]:text-white! sm:[&_.draw-pots-section-title]:-mx-4! sm:[&_.draw-pots-section-title]:-mt-4! sm:[&_.draw-pots-section-title]:px-4!">
-            <DrawPotsEditor allowSave={!payload.invitationMode} mode={drawMode} onModeChange={setDrawMode} pots={drawPots} onChange={pots => { setDrawPots(pots); setPotsMessage(''); }} onAutoBuild={gap => {
+          <section id="configuracion-sorteo" className="gf-generation-panel gf-draw-stage grid gap-4" data-draw-current={currentDrawStep === 2} aria-labelledby="titulo-configuracion-sorteo">
+            <DrawPotsEditor heading={<DrawStageTitle step={2} icon="dice" id="titulo-configuracion-sorteo" title="Configuración del sorteo" />} drawHelp={<>
+              {!payload.invitationMode && <section className="grid gap-2">
+                <h3 className="m-0 text-sm font-bold">Equilibrio futbolístico automático</h3>
+                <p className="m-0">Prioriza líneas, despliegue y perfiles dentro de 1 punto de diferencia total. Si no encuentra un reparto válido, amplía el margen al menor encontrado. Si desactivás el equilibrio automático, podés indicar un margen objetivo.</p>
+              </section>}
+              <p className="m-0" data-draw-attempts>{payload.allowRedraw ? `${redrawsRemaining} intentos disponibles para rehacer` : 'Esta fecha no permite rehacer el sorteo'}</p>
+              {drawResultDetails && <section className="grid gap-2">
+                <h3 className="m-0 text-sm font-bold">Último sorteo generado</h3>
+                <p className="m-0">{drawResultDetails}</p>
+              </section>}
+            </>} allowSave={!payload.invitationMode} mode={drawMode} onModeChange={setDrawMode} pots={drawPots} onChange={pots => { setDrawPots(pots); setPotsMessage(''); }} onAutoBuild={gap => {
               const roster = selectedPlayers.map(player => ({ ...player, manualGoalkeeper: manualGoalkeepers[playerKey(player)] === true }));
               setDrawPots(buildAutomaticDrawPots(roster, numTeams, gap, drawPots));
               setPotsMessage('Propuesta automática lista. Podés editarla, reordenarla y guardarla.');
             }} players={selectedPlayers} numTeams={numTeams} disabled={generating || savingDraw || savingPots} onSave={savePotsTemplate} saving={savingPots} saved={JSON.stringify(drawPots) === savedPots} message={potsMessage} />
-            {payload.invitationMode ? <details className="border-t border-[#d7e6df] pt-2" data-invitation-draw-settings>
-              <summary className="cursor-pointer text-sm font-bold">Criterios del sorteo</summary>
-              <ScoringSettings players={selectedPlayers} mode={positionRatingMode} onModeChange={setPositionRatingMode} discount={positionRatingDiscount} onDiscountChange={setPositionRatingDiscount} disabled={generating || savingDraw} />
-            </details> : null}
+            {payload.invitationMode ? <ScoringSettings players={selectedPlayers} mode={positionRatingMode} onModeChange={setPositionRatingMode} discount={positionRatingDiscount} onDiscountChange={setPositionRatingDiscount} disabled={generating || savingDraw} invitationMode /> : null}
+
+            {!teams && !payload.proposalMode && <fieldset className="gf-draw-shirts m-0 min-w-0 rounded-md border border-[#a8bfae] bg-white/65 px-3 pb-2">
+              <legend className="px-1 text-sm font-extrabold text-[#173c2e]"><Icon name="shirt" className="mr-1 inline size-4 align-text-bottom" />Camisetas</legend>
+              <div className="gf-draw-shirt-grid">
+                {teamColors.map((_, index) => <TeamShirtSelect
+                  key={index}
+                  color={getTeamColor(index)}
+                  label={`Equipo ${index + 1}`}
+                  onChange={value => setTeamColor(index, value)}
+                  isTaken={value => teamColorTaken(value, index)}
+                  disabled={generating || savingDraw}
+                />)}
+              </div>
+            </fieldset>}
 
             {!payload.invitationMode && <label className="flex items-center gap-2 text-xs font-bold text-[#526b62]"><input type="checkbox" checked={autoBalance} disabled={generating} onChange={event => { setAutoBalance(event.target.checked); if (event.target.checked) setMaxDiff(FOOTBALL_BALANCE_MARGIN); }} />Equilibrio futbolístico automático</label>}
-            {autoBalance && !payload.invitationMode && <DrawHelp title="Equilibrio automático"><p className="m-0 text-xs text-[#526b62]">Prioriza líneas, despliegue y perfiles dentro de 1 punto de diferencia total. Si no encuentra un reparto válido, amplía el margen al menor encontrado.</p></DrawHelp>}
-            <p className="gf-attempts" data-draw-attempts>{payload.allowRedraw ? `${redrawsRemaining} intentos disponibles para rehacer` : 'Esta fecha no permite rehacer el sorteo'}</p>
             <div className="gf-generate-actions flex flex-wrap items-center gap-2">
               {drawReadiness.issues.length || drawReadiness.warnings.length ? (
                 <div className="grid w-full gap-1.5">
@@ -6831,7 +7031,7 @@ export function SorteoLegacyPageIsland({ root }) {
                 </div>
               ) : null}
 
-              <button className={`${secondaryButtonClass} w-full justify-center text-base sm:w-auto ${generateDisabled ? 'opacity-80' : ''}`} id="generateTeamsButton" type="button" onClick={generateTeams} disabled={generateDisabled || savingDraw}>
+              <button className={`${teams ? quietButtonClass : primaryButtonClass} justify-center`} id="generateTeamsButton" type="button" onClick={generateTeams} disabled={generateDisabled || savingDraw}>
                 <Icon name="dice" className="h-5 w-5" />
                 {generating ? 'Generando...' : generateButtonLabel}
               </button>
@@ -6865,11 +7065,10 @@ export function SorteoLegacyPageIsland({ root }) {
                   <span key={step} className={`rounded border px-1.5 py-0.5 ${generationStage === step ? 'border-[#063d2b] bg-white text-[#063d2b]' : 'border-[#cfe4da] bg-white/60'}`}>{step}</span>
                 ))}
               </div>
-              <span className="text-xs font-semibold text-[#526b62]">Buscando la combinacion mas equilibrada sin romper arqueros, posiciones ni cartas platinum.</span>
             </div>
             <Message id="error" tone="error">{error}</Message>
             <Message id="success" tone="success">{success}</Message>
-          </div>
+          </section>
           ) : (
             <>
               {error ? <Message id="error" tone="error">{error}</Message> : null}
@@ -6877,18 +7076,24 @@ export function SorteoLegacyPageIsland({ root }) {
             </>
           )}
 
-          <div id="equipos-generados" ref={teamsContainerRef} className="grid gap-4 lg:col-span-2 lg:row-start-2">
+          <div id="equipos-generados" ref={teamsContainerRef} className={`grid gap-4 ${isFormationEditor ? 'lg:col-span-2 lg:row-start-2' : 'gf-draw-stage'}`} data-draw-current={currentDrawStep === 3} aria-labelledby={isFormationEditor ? undefined : 'titulo-equipos-sorteo'}>
+            {!isFormationEditor && <header className="gf-draw-stage-header" data-html2canvas-ignore="true">
+              <DrawStageTitle step={3} icon="pitch" id="titulo-equipos-sorteo" title={teams ? 'Equipos generados' : 'Equipos'} description={teams ? 'Ajustá formaciones o intercambiá jugadores.' : 'Disponible después del sorteo.'} />
+            </header>}
             {teams ? (
               <>
                 <div ref={teamsFocusRef} className="w-full scroll-mt-4 rounded-lg border border-[#d7e6df] bg-white px-4 py-2 text-center text-lg font-black text-[#07130f] shadow-sm sm:scroll-mt-6" data-sorteo-matchup-title="1">
-                  {!isFormationEditor && !payload.invitationMode ? <>
-                    <h2 className="gf-draw-results-heading" data-html2canvas-ignore="true">Equipos generados</h2>
-                    <span>{currentMatchupName}</span>
-                  </> : currentMatchupName}
+                  {!isFormationEditor ? <span>{currentMatchupName}</span> : currentMatchupName}
                 </div>
-                <label className="gf-pitch-strength-toggle" data-html2canvas-ignore="true">
-                  <input type="checkbox" checked={showLineStrength} onChange={event => setShowLineStrength(event.target.checked)} /> Mostrar fuerza por línea
-                </label>
+                <div className="gf-pitch-view-tools" data-html2canvas-ignore="true">
+                  <label className="gf-pitch-strength-toggle">
+                    <input type="checkbox" checked={showLineStrength} onChange={event => setShowLineStrength(event.target.checked)} /> Mostrar fuerza por línea
+                  </label>
+                  {!isFormationEditor && <DrawHelp title="Intercambiar jugadores" modalOnly compact>
+                    <p className="m-0">Arrastrá una tarjeta hasta un jugador del otro equipo para intercambiarlos. En móvil, mantené pulsado y llevá la tarjeta al borde para avanzar a la otra cancha. También podés tocar un jugador y después su destino.</p>
+                    {generatedPots && <p className="m-0">Conviene intercambiar dentro del mismo pote o con potes vecinos. Los saltos grandes pueden desbalancear los equipos.</p>}
+                  </DrawHelp>}
+                </div>
                 {swapPreview ? <p className="gf-pitch-swap-preview" role="status" data-html2canvas-ignore="true">Diferencia entre equipos: {swapPreview.before.toFixed(1)} → {swapPreview.after.toFixed(1)} pts al intercambiar.</p> : null}
                 {isFormationEditor ? (
                 <div className="grid gap-2" data-html2canvas-ignore="true">
@@ -6908,7 +7113,6 @@ export function SorteoLegacyPageIsland({ root }) {
                       <button key={index} type="button" className={visibleTeamIndex === index ? secondaryButtonClass : quietButtonClass} aria-label={getTeamDisplayName(index)} aria-pressed={visibleTeamIndex === index} onClick={() => scrollToTeam(index)}><span className="gf-draw-team-swatch" style={{ backgroundColor: teamColorAccentHex(index) }} aria-hidden="true" />{getTeamColor(index).label}</button>
                     ))}
                   </div>
-                  <DrawHelp title="Intercambiar jugadores"><p className="gf-exchange-help" data-html2canvas-ignore="true">Arrastrá a un jugador del otro equipo para intercambiar. En móvil, mantené pulsado y llevá la tarjeta al borde para avanzar a la otra cancha; soltala sobre el jugador destino. También podés tocar un jugador y después su destino.{generatedPots ? ' Conviene intercambiar dentro del mismo pote o con potes vecinos; los saltos grandes pueden desbalancear los equipos.' : ''}</p></DrawHelp>
                   </>
                 )}
                 <div ref={teamsScrollerRef} data-teams-scroller="1" data-team-count={teams.length} data-show-both={!isFormationEditor && showBothTeams ? 'true' : 'false'} data-dragging={dragState ? 'true' : 'false'} className="sorteo-teams-scroller grid gap-4 xl:grid-cols-2" onScroll={event => {
@@ -6918,6 +7122,9 @@ export function SorteoLegacyPageIsland({ root }) {
                 }}>
                   {teams.map((team, teamIndex) => {
                     const view = teamViews[teamIndex] || {};
+                    const reserve = benches[teamIndex] || [];
+                    const minimumStarters = ['ARQ', ...REQUIRED_FIELD_LINES].reduce((total, line) => total + fieldLineMinimum(line, team.length), 0);
+                    const benchFull = reserve.length >= payload.maxTeamSubstitutes;
                     const color = view.color || getTeamColor(teamIndex);
                     const currentAssignments = view.assignments || teamAssignments(teamIndex);
                     const linePlayers = view.linePlayers || Object.fromEntries(PITCH_LINES.map((line) => [line, []]));
@@ -6934,21 +7141,16 @@ export function SorteoLegacyPageIsland({ root }) {
                           {!teamsRespectPots(teams, generatedPots) ? <p className="m-0 mt-2 text-amber-800">El ajuste modificó el reparto inicial de potes. Revisá la comparación de equipos.</p> : null}
                         </details> : null}
 
-                        <div className={`gf-draw-team-controls grid ${payload.proposalMode ? 'grid-cols-1' : 'grid-cols-2'} gap-2 rounded-md border border-[#d7e6df] bg-white p-2 max-[760px]:gap-1.5 max-[760px]:p-1.5`}>
-                          {!payload.proposalMode ? (
-                          <label className="grid gap-1 text-xs font-extrabold text-slate-600">
-                            Camiseta
-                            <select className={inputClass} value={color.name} onChange={(event) => setTeamColor(teamIndex, event.target.value)}>
-                              {teamColorOptions.map((option) => (
-                                <option key={option.name} value={option.name} disabled={teamColorTaken(option.name, teamIndex)}>{option.label}</option>
-                              ))}
-                            </select>
-                          </label>
-                          ) : null}
-                          <label className="grid gap-1 text-xs font-extrabold text-slate-600">
+                        <div className={`gf-draw-team-controls grid ${isFormationEditor && !payload.proposalMode ? 'grid-cols-2' : 'grid-cols-1'} gap-2 rounded-md border border-[#d7e6df] bg-white p-2 max-[760px]:gap-1.5 max-[760px]:p-1.5`}>
+                          {isFormationEditor && !payload.proposalMode && <TeamShirtSelect
+                            color={color} label="Camiseta"
+                            onChange={value => setTeamColor(teamIndex, value)}
+                            isTaken={value => teamColorTaken(value, teamIndex)}
+                          />}
+                          <label className="grid min-w-0 gap-1 text-sm font-extrabold text-[#173c2e]">
                             Formación
-                            <select className={inputClass} value={formationSelectValue} onChange={(event) => applyFormation(teamIndex, event.target.value)}>
-                              <option value="balanced-teams">Formaciones más parejas (todos los equipos)</option>
+                            <select className={`${inputClass} w-full min-w-0`} value={formationSelectValue} onChange={(event) => applyFormation(teamIndex, event.target.value)}>
+                              <option value="balanced-teams">Más parejas (todos los equipos)</option>
                               {view.highestScoringFormation ? <option value="highest-score">{formationOptionLabel(view.highestScoringFormation)}</option> : null}
                               {isFormationEditor ? (
                                 FORMATION_PRESETS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)
@@ -6999,20 +7201,7 @@ export function SorteoLegacyPageIsland({ root }) {
                           </div>
                         </div>
 
-                        ) : (
-                          <details className="gf-team-tactics" data-html2canvas-ignore="true">
-                            <summary>Opciones tácticas</summary>
-                            <label>Variante
-                              <select className={inputClass} aria-label={`Variante de ${getTeamDisplayName(teamIndex)}`} value={activeFormationVariants[String(teamIndex)] || ''} onChange={event => {
-                                const variant = (drawVariants[String(teamIndex)] || []).find(item => item.signature === event.target.value);
-                                if (variant) applyTeamFormationVariant(teamIndex, variant);
-                              }}>
-                                <option value="" disabled>Personalizada</option>
-                                {(drawVariants[String(teamIndex)] || []).map((variant, index) => <option key={variant.signature} value={variant.signature}>{formationVariantLabel(index)} · {variant.lineText} · {variant.total.toFixed(1)} pts</option>)}
-                              </select>
-                            </label>
-                          </details>
-                        )}
+                        ) : null}
                         {isFormationEditor ? (
                         <div className="grid gap-1" data-html2canvas-ignore="true" data-team-navigation="1">
                           <div className="flex items-center justify-between gap-2">
@@ -7285,6 +7474,25 @@ export function SorteoLegacyPageIsland({ root }) {
 
                         </div>
 
+                        {!isFormationEditor && <details className="gf-team-tactics" data-html2canvas-ignore="true">
+                          <summary className="gf-draw-disclosure">Opciones tácticas</summary>
+                          <div className="grid min-w-0 gap-2">
+                            <label>Variante
+                              <select className={`${inputClass} w-full min-w-0`} aria-label={`Variante de ${getTeamDisplayName(teamIndex)}`} value={activeFormationVariants[String(teamIndex)] || ''} onChange={event => {
+                                const variant = (drawVariants[String(teamIndex)] || []).find(item => item.signature === event.target.value);
+                                if (variant) applyTeamFormationVariant(teamIndex, variant);
+                              }}>
+                                <option value="" disabled>Personalizada</option>
+                                {(drawVariants[String(teamIndex)] || []).map((variant, index) => <option key={variant.signature} value={variant.signature}>{formationVariantLabel(index)} · {variant.lineText} · {variant.total.toFixed(1)} pts</option>)}
+                              </select>
+                            </label>
+                            {!payload.proposalMode && <TeamShirtSelect
+                              color={color} label="Cambiar camiseta"
+                              onChange={value => setTeamColor(teamIndex, value)}
+                              isTaken={value => teamColorTaken(value, teamIndex)}
+                            />}
+                          </div>
+                        </details>}
                         {isFormationEditor ? (
                         <div className="team-head grid gap-2 rounded-md border border-[#d7e6df] bg-white p-2 max-[760px]:grid-cols-[minmax(0,1fr)_auto] max-[760px]:items-center sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
                           <div className="min-w-0">
@@ -7298,9 +7506,19 @@ export function SorteoLegacyPageIsland({ root }) {
                         </div>
 
                         ) : null}
-                        <section className="grid gap-2 rounded-md border border-[#d7e6df] bg-white p-3" aria-label={`Banco de suplentes de ${getTeamDisplayName(teamIndex)}`} data-team-bench={teamIndex} data-empty={!(benches[teamIndex] || []).length}>
-                          <h4 className="m-0 text-sm font-bold">Banco de suplentes ({(benches[teamIndex] || []).length})</h4>
-                          {(benches[teamIndex] || []).length ? (benches[teamIndex] || []).map(player => (
+                        <section className="grid gap-2 rounded-md border border-[#d7e6df] bg-white p-3" aria-label={`Banco de suplentes de ${getTeamDisplayName(teamIndex)}`} data-team-bench={teamIndex} data-empty={!reserve.length}>
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <h4 className="m-0 flex flex-wrap items-center gap-2 text-sm font-bold">
+                              Banco de suplentes <span className="rounded-md bg-[#eaf2ec] px-2 py-1 text-xs tabular-nums">{reserve.length}/{payload.maxTeamSubstitutes}</span>
+                            </h4>
+                            <button type="button" className={quietButtonClass} aria-haspopup="dialog" aria-label={`Agregar suplente a ${getTeamDisplayName(teamIndex)}`}
+                              disabled={benchFull || team.length <= minimumStarters}
+                              title={benchFull ? 'Se alcanzó el límite de suplentes' : team.length <= minimumStarters ? `Deben quedar al menos ${minimumStarters} jugadores en cancha` : undefined}
+                              onClick={() => { setBenchPickerError(''); setBenchPickerTeam(teamIndex); }}>
+                              <Icon name="plus" />Agregar
+                            </button>
+                          </div>
+                          {reserve.length ? reserve.map(player => (
                             <div key={playerKey(player)} className="flex items-center justify-between gap-2" data-bench-player={playerKey(player)}>
                               <span className="min-w-0 break-words text-sm font-semibold">{player.nombre}</span>
                               <button type="button" className={`${quietButtonClass} min-h-11 shrink-0`} onClick={() => changeBenchStatus(teamIndex, player, false)} data-html2canvas-ignore="true">Ingresar</button>
@@ -7334,20 +7552,22 @@ export function SorteoLegacyPageIsland({ root }) {
                 </div>
                 <TeamStrengthComparison key={comparisonGeneration} views={teamViews} teamName={getTeamDisplayName} revision={manualActionCount} />
               </>
-            ) : (
+            ) : isFormationEditor ? (
               <div className="gf-draw-empty grid min-h-64 place-items-center rounded-lg border border-dashed border-[#afbdab] bg-[#e5eadd] p-8 text-center text-sm font-semibold text-[#465842]">
-                Genera los equipos para ver la cancha y las cartas compactas.
+                <div>
+                  <h2 className="gf-draw-results-heading">Equipos</h2>
+                  <p>Generá los equipos para ver las canchas y ajustar el reparto.</p>
+                </div>
               </div>
-            )}
-          </div>
+            ) : null}
 
           {!isFormationEditor && teams && drawAnalysis ? (
             <>
-            <button className={`${secondaryButtonClass} gf-draw-analysis-toggle`} type="button" onClick={toggleAnalysisPanel} aria-expanded={analysisVisible}>
+            <button className={`${secondaryButtonClass} gf-draw-analysis-toggle`} type="button" onClick={toggleAnalysisPanel} aria-expanded={analysisVisible} data-html2canvas-ignore="true">
               {analysisVisible ? 'Ocultar análisis' : 'Analizar equipos'}
             </button>
-            <details className="gf-quick-analysis gf-analysis-compact" aria-label="Análisis de equipos">
-              <summary>Análisis de equipos <span>{drawAnalysis.ruleChecks.filter(rule => !rule.ok).length ? `${drawAnalysis.ruleChecks.filter(rule => !rule.ok).length} ${drawAnalysis.ruleChecks.filter(rule => !rule.ok).length === 1 ? 'aspecto' : 'aspectos'} para revisar` : 'Sin alertas'}</span></summary>
+            <details className="gf-quick-analysis gf-analysis-compact" aria-label="Análisis de equipos" data-html2canvas-ignore="true">
+              <summary className="gf-draw-disclosure">Resumen del equilibrio <span className="gf-disclosure-value">{drawAnalysis.ruleChecks.filter(rule => !rule.ok).length ? `${drawAnalysis.ruleChecks.filter(rule => !rule.ok).length} ${drawAnalysis.ruleChecks.filter(rule => !rule.ok).length === 1 ? 'aspecto' : 'aspectos'} para revisar` : 'Sin alertas'}</span></summary>
               <p>{actionAnalysis?.balance}</p>
               <p>{drawAnalysis.eliteExcess === 0 ? 'Los mejores jugadores de cada línea están repartidos.' : 'Hay jugadores destacados de la misma línea juntos; revisá el detalle.'}</p>
               <ul>{drawAnalysis.ruleChecks.filter(rule => !rule.ok).map(rule => <li key={rule.label}>{rule.label}</li>)}</ul>
@@ -7356,10 +7576,14 @@ export function SorteoLegacyPageIsland({ root }) {
             </details>
             </>
           ) : null}
+          </div>
 
-          <div id="download-controls" data-save-state={displayedSaveState} className={`${teams ? 'grid' : 'hidden'} gap-3 rounded-lg border border-[#d7e6df] bg-white p-3 shadow-sm lg:col-span-2 lg:row-start-3`}>
-            {!isFormationEditor && !payload.invitationMode ? <h2 className="gf-draw-save-heading">Guardar y exportar</h2> : null}
-            <div className="flex flex-wrap items-center justify-center gap-2 text-xs font-black">
+          <div id="download-controls" data-save-state={displayedSaveState} className={`${teams ? 'grid' : 'hidden'} gap-3 rounded-lg border border-[#d7e6df] bg-white p-3 shadow-sm ${isFormationEditor ? 'lg:col-span-2 lg:row-start-3' : 'gf-draw-stage'}`} data-draw-current={currentDrawStep === 4} aria-labelledby={isFormationEditor ? undefined : 'titulo-guardar-sorteo'}>
+            {!isFormationEditor && <div className="gf-draw-save-header gf-draw-stage-header">
+              <DrawStageTitle step={4} icon={payload.invitationMode ? 'download' : 'save'} id="titulo-guardar-sorteo" title={payload.invitationMode ? 'Exportar y postular' : 'Guardar y exportar'} description={payload.invitationMode || !lockedMatch || formationsReady ? 'Exportá el resultado para compartirlo.' : 'Guardá los equipos para continuar a Formaciones.'} />
+              {!payload.invitationMode && <DrawHelp title="Guardar equipos y continuar" modalOnly compact><p className="gf-save-help">{formationsReady ? 'Equipos guardados. El siguiente paso es configurar formaciones.' : 'Al guardar se habilitará la edición de formaciones.'}</p></DrawHelp>}
+            </div>}
+            <div className="gf-draw-save-status flex flex-wrap items-center justify-center gap-2 text-xs font-black">
               <span className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 ${saveStateClass}`}>
                 <span className={`h-2 w-2 rounded-full ${displayedSaveState === 'saved' ? 'bg-emerald-500' : displayedSaveState === 'dirty' ? 'bg-amber-500' : 'bg-slate-400'}`} aria-hidden="true" />
                 {saveStateLabel}
@@ -7372,7 +7596,7 @@ export function SorteoLegacyPageIsland({ root }) {
             </div>
             <div className={`flex flex-wrap justify-center gap-2 ${!isFormationEditor ? 'gf-desktop-draw-actions' : ''}`}>
               <details className="relative">
-                <summary className={`${quietButtonClass} cursor-pointer list-none [&::-webkit-details-marker]:hidden`}>
+                <summary className={`${quietButtonClass} gf-draw-menu-trigger cursor-pointer list-none [&::-webkit-details-marker]:hidden`}>
                   <Icon name="download" />
                   Exportar
                 </summary>
@@ -7391,7 +7615,6 @@ export function SorteoLegacyPageIsland({ root }) {
                 </button>
               ) : null}
             </div>
-            {!isFormationEditor && !payload.invitationMode ? <DrawHelp title="Guardar equipos y continuar"><p className="gf-save-help">{formationsReady ? 'Equipos guardados. El siguiente paso es configurar formaciones.' : 'Al guardar se habilitará la edición de formaciones.'}</p></DrawHelp> : null}
             {manualActionCount > 0 || lockedPositionCount > 0 ? (
               <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold text-[#7a4b00]">
                 {manualActionCount > 0
@@ -7425,7 +7648,7 @@ export function SorteoLegacyPageIsland({ root }) {
           ) : null}
 
           {teams && analysisVisible && drawAnalysis ? (
-            <section className="sorteo-analysis-panel grid gap-3 rounded-lg border border-[#d7e6df] bg-white p-3 shadow-sm lg:col-span-2 lg:row-start-4" data-sorteo-analysis="1" aria-label="Analisis de equipos">
+            <section className={`sorteo-analysis-panel grid gap-3 rounded-lg border border-[#d7e6df] bg-white p-3 shadow-sm ${isFormationEditor ? 'lg:col-span-2 lg:row-start-4' : ''}`} data-sorteo-analysis="1" aria-label="Analisis de equipos">
               <h3 className="m-0 text-base font-black text-[#07130f]">Análisis de equipos</h3>
               <DrawAnalysisOverview analysis={drawAnalysis} teamColor={getTeamColor} />
               <DrawHelp title="Detalle del análisis e intercambios" modalOnly triggerText="Ver detalle">
@@ -7671,7 +7894,7 @@ export function SorteoLegacyPageIsland({ root }) {
             <div className="gf-sticky-save" data-sorteo-mobile-actions="1" aria-label="Guardar y continuar">
               <span className="gf-mobile-save-status" role="status">{saveStateLabel}</span>
               <details className="gf-mobile-export">
-                <summary className={quietButtonClass}><Icon name="download" />Exportar</summary>
+                <summary className={`${quietButtonClass} gf-draw-menu-trigger`}><Icon name="download" />Exportar</summary>
                 <div className="gf-mobile-export-menu">
                   <button className={quietButtonClass} type="button" disabled={exporting} onClick={event => { event.currentTarget.closest('details').removeAttribute('open'); downloadTeamsJpg(); }}>{exporting ? 'Generando JPG...' : 'Exportar JPG'}</button>
                   <button className={quietButtonClass} type="button" onClick={event => { event.currentTarget.closest('details').removeAttribute('open'); copyTeams(); }}>Copiar equipos</button>
@@ -7712,8 +7935,8 @@ export function SorteoLegacyPageIsland({ root }) {
               <button className={quietButtonClass} type="button" onClick={() => { setPreview({ player: mobileMovePlayer, assignedPosition: mobileMoveSource.assignedPosition, teamSize: teams?.[Number(mobileMoveSource.teamIndex)]?.length || playersPerTeam }); setMobileMoveSource(null); }}>
                 Ficha
               </button>
-              <button className={quietButtonClass} type="button" onClick={() => setMobileMoveSource(null)} aria-label="Cerrar destinos">
-                Cancelar
+              <button className={`${quietButtonClass} gf-draw-close`} type="button" onClick={() => setMobileMoveSource(null)} aria-label="Cerrar destinos">
+                <Icon name="x" />
               </button>
             </div>
           </div>
@@ -7793,6 +8016,22 @@ export function SorteoLegacyPageIsland({ root }) {
           </section>
         </>
       ) : null}
+
+      <CompactDrawDialog open={benchPickerTeam !== null} onClose={() => setBenchPickerTeam(null)} title="Agregar suplente">
+        {benchPickerError && <p className="m-0 text-sm font-bold text-[#7a4b00]" role="alert">{benchPickerError}</p>}
+        <div className="grid max-h-[50dvh] gap-1 overflow-y-auto">
+          {(teams?.[benchPickerTeam] || []).map(player => {
+            const key = playerKey(player);
+            return <button key={key} type="button" className={`${quietButtonClass} w-full justify-start! text-left`}
+              disabled={payload.invitationMode && manualGoalkeepers[key] === true}
+              onClick={() => { if (changeBenchStatus(benchPickerTeam, player, true, setBenchPickerError)) setBenchPickerTeam(null); }}>
+              <PlayerOptionPhoto player={player} />
+              <span className="min-w-0 wrap-anywhere">{player.nombre}</span>
+              <span className="ms-auto shrink-0 text-xs">{assignments[key] || getPrimaryPlayerPosition(player)}</span>
+            </button>;
+          })}
+        </div>
+      </CompactDrawDialog>
 
       {dragState && teams ? <div className="pointer-events-none fixed inset-x-0 top-1/2 z-[110] flex justify-between min-[761px]:hidden" aria-hidden="true">
         {visibleTeamIndex > 0 ? <span className="max-w-28 rounded-r border border-white bg-[#063d2b] px-2 py-3 text-xs font-bold text-white">←<br />{getTeamDisplayName(visibleTeamIndex - 1)}</span> : <span />}

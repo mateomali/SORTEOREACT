@@ -272,6 +272,7 @@ $sorteoLegacyPayload = [
     'hasSavedDraw' => !$invitationMode && $legacyMatch ? ((string) ($legacyMatch['status'] ?? '') === 'sorteado' && (string) ($legacyMatch['draw_mode'] ?? '') === 'random') : false,
     'savedDrawSignature' => $legacySavedDrawSignature,
     'maxFieldPlayersPerLine' => 5,
+    'maxTeamSubstitutes' => draw_team_substitute_limit(),
     'numTeams' => $legacyNumTeams,
     'links' => [
         'back' => $invitationMode ? 'index.php' : ($proposalMode ? 'propuestas_equipos.php?match_id=' . $legacyMatchId : 'editar_partidos.php'),

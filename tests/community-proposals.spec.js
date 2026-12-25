@@ -22,7 +22,7 @@ test('anonymous community proposals, public changeable votes, admin close and pu
   const admin=await page.locator('[data-react-island="sorteo_legacy_page"]').evaluate(n=>JSON.parse(n.dataset.payload));
   const keepers=admin.players.filter(p=>p.posicion.split('/').includes('ARQ')).slice(0,2).map(p=>p.id);
   expect((await(await page.request.post('http://127.0.0.1:8000/guardar_separaciones.php',{data:{match_id:id,csrf:admin.potsCsrf,separated_pairs:[],goalkeeper_ids:keepers}})).json()).ok).toBe(true);
-  const url=await page.getByLabel('Enlace de invitación',{exact:true}).inputValue();
+  const url=new URL(admin.invitationUrl,page.url()).href;
   context=await browser.newContext();const guest=await context.newPage();guest.setDefaultTimeout(10000);guest.setDefaultNavigationTimeout(10000);await guest.goto(url);
   const payload=await guest.locator('[data-react-island="sorteo_legacy_page"]').evaluate(n=>JSON.parse(n.dataset.payload));
   await expect(guest.getByRole('dialog',{name:'Que jugador sos',exact:true})).not.toBeVisible();await guest.getByLabel('Armado de equipos',{exact:true}).selectOption('manual');await expect(guest.locator('[data-manual-roster]')).toBeVisible();await expect(guest.locator('[data-sorteo-team-card]')).toHaveCount(0);await expect(guest.getByLabel('Armado de equipos',{exact:true})).toHaveValue('manual');await guest.getByLabel('Armado de equipos',{exact:true}).selectOption('draw');await guest.locator('#generateTeamsButton').click();await expect(guest.locator('[data-sorteo-team-card]')).toHaveCount(2,{timeout:90000});
@@ -32,7 +32,7 @@ test('anonymous community proposals, public changeable votes, admin close and pu
   await dialog.getByRole('button',{name:'Enviar mi propuesta',exact:true}).click();await expect(dialog.getByRole('status')).toContainText('Propuesta recibida');
   await page.goto(`http://127.0.0.1:8000/votacion_formaciones.php?match_id=${id}`);
   const votingUrl=await page.getByLabel('Enlace de votacion').inputValue();expect(new URL(votingUrl).searchParams.get('code')).toMatch(/^\d{4}$/);
-  const rows=await guest.locator('[data-sorteo-team-card]').evaluateAll(cards=>cards.map(c=>({color_name:c.querySelector('select').value,players:Array.from(c.querySelectorAll('[data-sorteo-drag-player]')).map(p=>({id:Number(p.dataset.playerKey),assigned_position:p.dataset.assignedPosition}))})));
+  const rows=await guest.locator('[data-sorteo-team-card]').evaluateAll(cards=>cards.map(c=>({color_name:c.querySelector('[data-team-shirt]').value,players:Array.from(c.querySelectorAll('[data-sorteo-drag-player]')).map(p=>({id:Number(p.dataset.playerKey),assigned_position:p.dataset.assignedPosition}))})));
   const submit=(authorId,teams=rows)=>guest.request.post('http://127.0.0.1:8000/postular_formacion.php',{data:{csrf:payload.communityCsrf,match_id:id,player_id:authorId,invite:new URL(url).searchParams.get('invite'),teams,separated_pairs:[]}});
   expect((await(await submit(author.id)).json()).ok).toBe(true);
   expect((await(await submit(payload.communityPlayers[1].id)).json()).ok).toBe(true);

@@ -39,7 +39,7 @@ for(const width of [1440,390]) test(`line +/- redistributes players and undo res
   await team.getByRole('button',{name:'Deshacer ultimo cambio',exact:true}).click();
   await expect.poll(snapshot).toEqual(before);
   // Formation controls outside the premium panel still update its assignments.
-  const formation = team.locator('select').nth(1);
+  const formation = team.getByRole('combobox', { name: 'Formación', exact: true });
   await formation.selectOption('2-0-2-2');
   await expect.poll(counts).toEqual({ARQ:1,DEF:2,MED:2,DEL:2});
   const comparison = page.locator('[data-exportable-line-balance]');

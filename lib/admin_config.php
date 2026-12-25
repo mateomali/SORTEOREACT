@@ -50,6 +50,7 @@ function admin_config_seed_defaults(): void
         'game_duration_minutes_default' => '10',
         'allow_redraw_default' => '1',
         'redraw_limit_default' => '6',
+        'max_team_substitutes' => '2',
         'director_proposal_start_minutes' => '1440',
         'director_proposal_lock_minutes' => '120',
         'multi_draw_count_default' => '3',
@@ -99,6 +100,7 @@ function admin_config_settings(): array
         'game_duration_minutes_default' => '10',
         'allow_redraw_default' => '1',
         'redraw_limit_default' => '6',
+        'max_team_substitutes' => '2',
         'director_proposal_start_minutes' => '1440',
         'director_proposal_lock_minutes' => '120',
         'multi_draw_count_default' => '3',
@@ -137,6 +139,8 @@ function admin_config_save_settings(array $input): void
 {
     ensure_admin_config_schema();
     $currentSettings = admin_config_settings();
+    $substituteLimit = filter_var($input['max_team_substitutes'] ?? $currentSettings['max_team_substitutes'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+    if ($substituteLimit === false) throw new RuntimeException('El máximo de suplentes debe ser un entero mayor o igual a cero.');
     $duration = filter_var($input['game_duration_minutes_default'] ?? $currentSettings['game_duration_minutes_default'], FILTER_VALIDATE_INT);
     if ($duration === false || $duration < 1 || $duration > 120) throw new RuntimeException('La duración debe estar entre 1 y 120 minutos.');
     admin_config_set_default('game_duration_minutes_default', (string) $duration);
@@ -146,6 +150,7 @@ function admin_config_save_settings(array $input): void
     admin_config_set_default('director_proposal_start_minutes', (string) round($startHours * 60));
     admin_config_set_default('allow_redraw_default', isset($input['allow_redraw_default']) ? '1' : '0');
     admin_config_set_default('redraw_limit_default', (string) max(0, min(20, (int) ($input['redraw_limit_default'] ?? 6))));
+    admin_config_set_default('max_team_substitutes', (string) $substituteLimit);
     admin_config_set_default('multi_draw_count_default', (string) max(1, min(10, (int) ($input['multi_draw_count_default'] ?? 3))));
     admin_config_set_default('multi_draw_lock_minutes_default', (string) max(0, min(1440, (int) ($input['multi_draw_lock_minutes_default'] ?? 60))));
     if (isset($input['director_proposal_lock_hours'])) {
@@ -156,6 +161,14 @@ function admin_config_save_settings(array $input): void
     $weightsInput = is_array($input['position_weights'] ?? null) ? $input['position_weights'] : [];
     $normalizedWeights = player_normalize_position_stat_weights($weightsInput);
     admin_config_set_default('position_stat_weights', json_encode($normalizedWeights, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '{}');
+}
+
+function draw_team_substitute_limit(): int
+{
+    $stmt = db()->prepare('SELECT setting_value FROM app_settings WHERE setting_key = ?');
+    $stmt->execute(['max_team_substitutes']);
+    $value = filter_var($stmt->fetchColumn(), FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+    return $value === false ? 2 : $value;
 }
 
 function admin_config_reset_position_weights(): void

@@ -1,6 +1,6 @@
 async function selectRestrictionPlayer(editor, id) {
  const dialog=editor.getByRole('dialog',{name:'Jugadores que no pueden compartir equipo',exact:true});
- if(!await dialog.isVisible())await editor.getByRole('button',{name:'Crear restricción',exact:true}).click();
+ if(!await dialog.isVisible())await editor.getByRole('button',{name:'Nueva restricción',exact:true}).click();
  await dialog.locator(`[data-restriction-player="${id}"]`).check();
 }
 const { test, expect } = require('@playwright/test');
@@ -19,7 +19,7 @@ test('invitation allows anonymous generation and export without changing the dat
     const ids = adminPayload.players.filter(p => (p.posicion || '').split('/').includes('ARQ')).slice(0, 2).map(p => p.id);
     const prepared = await page.request.post('http://127.0.0.1:8000/guardar_separaciones.php', { data:{ match_id:id, csrf:adminPayload.potsCsrf, separated_pairs:[], goalkeeper_ids:ids } });
     expect((await prepared.json()).ok).toBe(true);
-    const url = await page.getByLabel('Enlace de invitación', { exact:true }).inputValue();
+    const url = new URL(adminPayload.invitationUrl, page.url()).href;
     const before = fixture('inspect', id);
     guest = await browser.newContext({ acceptDownloads:true });
     const tab = await guest.newPage();
