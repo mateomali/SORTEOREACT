@@ -17,3 +17,5 @@ charset = utf-8
 - When improving visuals, preserve the current feature set by default and treat removals as separate product decisions.
 
 - In balanced draws, prioritize distributing the strongest players in each natural field line (defense, midfield, attack) across teams, including the top two and ties. Respect mandatory restrictions and the one-point automatic total-strength margin when feasible. Explain any remaining concentration with player names and teams in the analysis.
+
+- In balanced draws, within mandatory constraints and the automatic one-point strength margin when feasible, prioritize equal counts of slow and fast outfield players before line leaders or other preferences. Aim for at most one difference when counts do not divide evenly. Exclude the assigned goalkeeper from pace comparisons and summaries, including for multi-position players.

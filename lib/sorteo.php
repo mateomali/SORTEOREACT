@@ -587,7 +587,7 @@ function validate_teams(array $teams, int $teamSize, float $maxDiff): bool
         foreach ($team as $player) {
             $assigned = $data['assignment'][(int) $player['id']] ?? player_best_natural_position($player);
             $score += draw_player_position_rating($player, $assigned, $teamSize);
-            if (player_is_low_rhythm($player)) {
+            if ($assigned !== 'ARQ' && player_is_low_rhythm($player)) {
                 $slow++;
             }
         }
@@ -900,10 +900,13 @@ function draw_teams_quality_score(array $teams, array $bands): float
         foreach ($team as $player) {
             $line = $assigned[(int) $player['id']] ?? player_best_natural_position($player);
             $teamScore += draw_player_position_rating($player, $line, $teamSize);
-            if (player_is_low_rhythm($player)) {
+            if ($line !== 'ARQ' && player_is_low_rhythm($player)) {
                 $lowRhythm++;
             }
             foreach ($drawStatFields as $field) {
+                if ($line === 'ARQ' && $field === 'rhythm') {
+                    continue;
+                }
                 if ($field === 'goalkeeper_skill' && !player_has_goalkeeper_position($player)) {
                     continue;
                 }
@@ -1244,16 +1247,19 @@ function generate_valid_teams(array $players, int $numTeams, float $maxDiff, int
         $teamStats = array_fill(0, $numTeams, array_fill_keys($drawStatFields, 0.0));
         $lowRhythmCounts = array_fill(0, $numTeams, 0);
 
-        $addPlayerToTeam = static function (array $player, int $teamIndex) use (&$teams, &$teamPoints, &$teamStats, &$lowRhythmCounts, $drawStatFields): void {
+        $addPlayerToTeam = static function (array $player, int $teamIndex, bool $goalkeeper = false) use (&$teams, &$teamPoints, &$teamStats, &$lowRhythmCounts, $drawStatFields): void {
             $teams[$teamIndex][] = $player;
             $teamPoints[$teamIndex] += player_best_natural_rating($player);
             foreach ($drawStatFields as $field) {
+                if ($goalkeeper && $field === 'rhythm') {
+                    continue;
+                }
                 if ($field === 'goalkeeper_skill' && !player_has_goalkeeper_position($player)) {
                     continue;
                 }
                 $teamStats[$teamIndex][$field] += player_effective_stat($player, $field);
             }
-            if (player_is_low_rhythm($player)) {
+            if (!$goalkeeper && player_is_low_rhythm($player)) {
                 $lowRhythmCounts[$teamIndex]++;
             }
         };
@@ -1261,6 +1267,7 @@ function generate_valid_teams(array $players, int $numTeams, float $maxDiff, int
         $chooseBestTeam = static function (array $player, array $available) use (&$teamPoints, &$teamStats, &$lowRhythmCounts, $drawWeights, $drawStatFields, $bands, &$teams, $try): int {
             $bestTeam = $available[0];
             $bestCost = null;
+            $bestPaceGap = PHP_INT_MAX;
             foreach ($available as $teamIndex) {
                 $projectedPoints = $teamPoints;
                 $projectedStats = $teamStats;
@@ -1314,7 +1321,9 @@ function generate_valid_teams(array $players, int $numTeams, float $maxDiff, int
                     $cost += (mt_rand(0, 1000) / 1000) * $exploration;
                 }
 
-                if ($bestCost === null || $cost < $bestCost) {
+                $paceGap = draw_count_spread($projectedLowRhythm);
+                if ($paceGap < $bestPaceGap || ($paceGap === $bestPaceGap && $cost < $bestCost)) {
+                    $bestPaceGap = $paceGap;
                     $bestCost = $cost;
                     $bestTeam = $teamIndex;
                 }
@@ -1323,7 +1332,7 @@ function generate_valid_teams(array $players, int $numTeams, float $maxDiff, int
         };
 
         for ($i = 0; $i < $numTeams; $i++) {
-            $addPlayerToTeam($starterGk[$i], $i);
+            $addPlayerToTeam($starterGk[$i], $i, true);
         }
 
         shuffle($platinumPool);

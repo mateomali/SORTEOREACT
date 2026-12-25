@@ -104,6 +104,17 @@ async function generate(players, n, avoid = []) {
     globalThis.paceGood = {...goodEval, paceExcess: 0, adaptationCount: 1, lineQualityCost: 100};
   `);
   assert.equal(run('isBetterDraw(paceGood,paceBad)'), true, 'Mix slow players before preserving natural positions');
+  assert.equal(run('isBetterDraw({...paceGood, eliteExcess: 2}, {...paceBad, eliteExcess: 0})'), true,
+    'Field pace comes before distributing line leaders within the margin');
+  run(`globalThis.dual = fixture('ARQ/DEF', 4, { ritmo_stat: 2 });
+       globalThis.quick = fixture('DEF/ARQ', 4, { ritmo_stat: 5 });`);
+  for (const [keeper, expected] of [['dual', [0, 1]], ['quick', [1, 0]]]) {
+    const counts = run(`fieldPaceCounts([dual, quick], {
+      [playerKey(dual)]: '${keeper === 'dual' ? 'ARQ' : 'DEF'}',
+      [playerKey(quick)]: '${keeper === 'quick' ? 'ARQ' : 'DEF'}'
+    })`);
+    assert.deepEqual([counts.slow, counts.fast], expected);
+  }
   run(`globalThis.paceGood = {...paceGood, enduranceTierGaps: [4, 3], fastCountSpread: 4,
     enduranceGap: 10, enduranceVariance: 50, diff: 10};
     globalThis.paceBad = {...paceBad, enduranceTierGaps: [0, 0], fastCountSpread: 0,

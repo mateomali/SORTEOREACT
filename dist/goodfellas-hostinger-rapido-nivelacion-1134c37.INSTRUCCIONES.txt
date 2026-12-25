@@ -1,0 +1,8 @@
+Goodfellas - Nivelación por ritmo de campo
+Base instalada: 1134c37
+Hacer un respaldo y extraer el ZIP junto a index.php, conservando las carpetas y sobrescribiendo los archivos incluidos. No requiere SQL. Recargar Sorteo con Ctrl+F5.
+SHA-256: 597f13956be180a75bf9ae0e94c8ff5750d54a497eed40946cdc0a5fec7dd679
+lib/sorteo.php
+assets/react/react-app.js
+assets/react/react-PublicFormationCardsIsland-Du4ZFbXL.js
+assets/react/react-SorteoLegacyPageIsland-OGsEDYhJ.js

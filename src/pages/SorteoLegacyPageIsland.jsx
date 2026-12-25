@@ -450,6 +450,16 @@ function isLowRhythmPlayer(player) {
   return statValue(player, 'ritmo_stat') <= 3;
 }
 
+function fieldPaceCounts(team, positions) {
+  let slow = 0, fast = 0;
+  for (const player of team) {
+    if ((positions[playerKey(player)] || getPrimaryPlayerPosition(player)) === 'ARQ') continue;
+    if (isLowRhythmPlayer(player)) slow += 1;
+    else fast += 1;
+  }
+  return { slow, fast };
+}
+
 function normalizeSeparatedPairs(raw) {
   if (!Array.isArray(raw)) return [];
   const seen = new Set();
@@ -1400,8 +1410,10 @@ function scoreTeams(teams, pairHistory, assignmentOverrides = {}, weights = {}, 
   const totals = teams.map((team, index) => team.reduce((sum, player) => sum + adjustedPositionRating(player, assignments[index][playerKey(player)]), 0));
   const diff = Math.max(...totals) - Math.min(...totals);
   // Goalkeeper pace does not determine the mobility of the field players.
-  const slowCounts = teams.map((team, index) => team.filter(player => assignments[index][playerKey(player)] !== 'ARQ' && isLowRhythmPlayer(player)).length);
-  const paceExcess = Math.max(0, countSpread(slowCounts) - 1);
+  const paceCounts = teams.map((team, index) => fieldPaceCounts(team, assignments[index]));
+  const slowCounts = paceCounts.map(counts => counts.slow);
+  const fastSpread = countSpread(paceCounts.map(counts => counts.fast));
+  const paceExcess = Math.max(0, countSpread(slowCounts) - 1, fastSpread - 1);
   const speedBalance = countSpread(teams.map((team, index) => {
     const field = team.filter(player => assignments[index][playerKey(player)] !== 'ARQ');
     return field.length ? field.reduce((sum, player) => sum + statValue(player, 'ritmo_stat'), 0) / field.length : 0;
@@ -1474,12 +1486,12 @@ function scoreTeams(teams, pairHistory, assignmentOverrides = {}, weights = {}, 
     value: totalCost, totalCost, paceExcess, speedBalance, adaptationCount: hardConstraints.adaptationCount, secondaryCost, positionalBalance, lineQualityCost: lineBalance.qualityCost,
     maxLineGap: lineBalance.maxLineGap, totalBalance, paceBalance: slowSpread,
     linePenalty, eliteExcess: lineBalance.eliteExcess, balanceScore: lineBalance.qualityCost,
-    lineBalance, diff, slowSpread, irregularSpread, platinumSpread: supremeSpread,
+    lineBalance, diff, slowSpread, fastSpread, irregularSpread, platinumSpread: supremeSpread,
     lineStrengthSpread: lineBalance.maxLineGap, profileDistributionSpread: profileDistribution.spread, totals,
     teamMetrics: teams.map((team, index) => ({
       goalkeeperStrength: lineBalance.details.ARQ.sums[index], defenseStrength: lineBalance.details.DEF.sums[index],
       midfieldStrength: lineBalance.details.MED.sums[index], attackStrength: lineBalance.details.DEL.sums[index],
-      totalStrength: totals[index], averageQuality: team.length ? totals[index] / team.length : 0, slowCount: slowCounts[index],
+      totalStrength: totals[index], averageQuality: team.length ? totals[index] / team.length : 0, slowCount: slowCounts[index], fastCount: paceCounts[index].fast,
     })),
   };
 }
@@ -1817,9 +1829,9 @@ function isBetterDraw(evaluation, best) {
     const excess = Math.max(0, evaluation.diff - FOOTBALL_BALANCE_MARGIN);
     const bestExcess = Math.max(0, best.diff - FOOTBALL_BALANCE_MARGIN);
     if (Math.abs(excess - bestExcess) > 1e-6) return excess < bestExcess;
+    if (evaluation.paceExcess !== best.paceExcess) return evaluation.paceExcess < best.paceExcess;
     const eliteDifference = Number(evaluation.eliteExcess || 0) - Number(best.eliteExcess || 0);
     if (eliteDifference) return eliteDifference < 0;
-    if (evaluation.paceExcess !== best.paceExcess) return evaluation.paceExcess < best.paceExcess;
     const fieldLineExcess = item => Math.max(0, ...REQUIRED_FIELD_LINES.map(line => (item.lineBalance?.details[line]?.gap || 0) - 2));
     const lineExcessDifference = fieldLineExcess(evaluation) - fieldLineExcess(best);
     if (Math.abs(lineExcessDifference) > 1e-6) return lineExcessDifference < 0;
@@ -1831,13 +1843,13 @@ function isBetterDraw(evaluation, best) {
     if (Math.abs(difference) > 1e-6) return difference < 0;
     return evaluation.secondaryCost < best.secondaryCost - 1e-6;
   }
-  // Despliegue and general rating share the first balance priority on a common scale.
+  // Keep partial rosters balanced by pace before optimizing their other metrics.
+  const paceDifference = Number(evaluation.paceExcess || 0) - Number(best.paceExcess || 0);
+  if (paceDifference) return paceDifference < 0;
   const jointDifference = Number(evaluation.jointBalance || 0) - Number(best.jointBalance || 0);
   if (Math.abs(jointDifference) > 1e-6) return jointDifference < 0;
   const shapeDifference = Number(evaluation.shapePenalty || 0) - Number(best.shapePenalty || 0);
   if (shapeDifference) return shapeDifference < 0;
-  const paceDifference = Number(evaluation.paceExcess || 0) - Number(best.paceExcess || 0);
-  if (paceDifference) return paceDifference < 0;
   for (const metric of ['verySlowSpread', 'mobilityGap', 'mobilitySectorCost']) {
     const difference = Number(evaluation[metric] || 0) - Number(best[metric] || 0);
     if (Math.abs(difference) > 1e-6) return difference < 0;
@@ -2001,7 +2013,7 @@ function* swapSearchSteps(teams, teamSize, pairHistory, weights, pots = null) {
     }
     // A single exchange can worsen total balance even when two coordinated
     // exchanges improve the lines. Explore those moves only at a local optimum.
-    if (!changed && bestEval.eliteExcess > 0) {
+    if (!changed && (bestEval.paceExcess > 0 || bestEval.eliteExcess > 0)) {
       for (let a = 0; a < best.length; a += 1) {
         for (let b = a + 1; b < best.length; b += 1) {
           const exchanges = [];
@@ -4087,7 +4099,7 @@ function DespliegueExplanation({ teams, teamName, analysis, assignments = {} }) 
   return <section className="grid min-w-0 gap-2 rounded border border-[#d7e6df] p-3 text-xs text-[#526b62]" data-recorrido-explanation aria-label="Equilibrio de Despliegue y puntaje">
     <h4 className="m-0 text-sm font-black text-[#07130f]">Despliegue y puntaje: primera prioridad, 50% y 50%</h4>
     <p className="m-0">Despliegue es la participación activa por toda la cancha: ofrecerse, acompañar jugadas y cubrir relevos entre defensa, mediocampo y ataque. Un valor alto describe a un todoterreno; uno bajo, a un jugador más posicional. Se conservan las notas anteriores de Ida y vuelta para revisarlas. Los arqueros quedan fuera del balance de Despliegue de campo.</p>
-    <p className="m-0">Cálculo aplicado: <strong>{mode === 'skill' ? 'Puntaje por habilidad y posición' : mode === 'general' ? 'Puntaje general fijo' : mode === 'penalty' ? 'Puntaje con penalidad por posición' : 'Puntaje de la fecha anterior'}</strong>. {mode === 'penalty' ? 'Principal 0%, secundaria −5% y otra posición −10%.' : mode === 'skill' ? 'Ponderaciones por jugador y puesto, sin descuento adicional.' : mode === 'general' ? 'Mismo GEN y estadísticas en todos los puestos.' : `Descuento por adaptación: ${discount ? 'activado' : 'desactivado'}.`} El sorteo compara el desnivel del puntaje y del Despliegue con el mismo peso; dentro de Despliegue considera tanto la suma como el reparto de perfiles altos y bajos. Luego afina ritmo y fuerza por línea.</p>
+    <p className="m-0">Cálculo aplicado: <strong>{mode === 'skill' ? 'Puntaje por habilidad y posición' : mode === 'general' ? 'Puntaje general fijo' : mode === 'penalty' ? 'Puntaje con penalidad por posición' : 'Puntaje de la fecha anterior'}</strong>. {mode === 'penalty' ? 'Principal 0%, secundaria −5% y otra posición −10%.' : mode === 'skill' ? 'Ponderaciones por jugador y puesto, sin descuento adicional.' : mode === 'general' ? 'Mismo GEN y estadísticas en todos los puestos.' : `Descuento por adaptación: ${discount ? 'activado' : 'desactivado'}.`} Dentro del margen de puntos, el sorteo prioriza repartir lentos y rápidos de campo sin contar al arquero. Para el Despliegue considera tanto la suma como el reparto de perfiles altos y bajos. Luego afina ritmo y fuerza por línea.</p>
     <div className="grid gap-3 md:grid-cols-2">{evaluation.mobilitySummaries.map((summary, i) => <div key={i} className="min-w-0 border-t border-[#d7e6df] pt-2" data-recorrido-team={i}>
       <strong className="text-sm text-[#07130f]">{teamName(i)}</strong>
       <p className="my-1"><strong>Despliegue de campo:</strong> {deploymentTotals[i]} pts · media {summary.field.length ? (deploymentTotals[i] / summary.field.length).toFixed(1) : '0'} / 100. <strong>General del equipo:</strong> {generalTotals[i]} GEN acumulados.</p>
@@ -5023,7 +5035,7 @@ export function SorteoLegacyPageIsland({ root }) {
             position: assigned,
             rating,
             tier: playerCardTier(rating),
-            lowRhythm: isLowRhythmPlayer(player),
+            lowRhythm: assigned !== 'ARQ' && isLowRhythmPlayer(player),
             irregular: isIrregularPlayer(player),
           };
         })
@@ -5036,7 +5048,7 @@ export function SorteoLegacyPageIsland({ root }) {
         tierCounts,
         lineText: formatLineCounts(counts),
         tierText: formatTierCounts(tierCounts),
-        lowRhythm: team.filter(isLowRhythmPlayer).length,
+        lowRhythm: fieldPaceCounts(team, currentAssignments).slow,
         irregular: team.filter(isIrregularPlayer).length,
         repeatedPairs: teamRepeatedPairs(team, payload.pairHistory),
         secondaryPlayers,
@@ -5066,7 +5078,7 @@ export function SorteoLegacyPageIsland({ root }) {
       { label: (teams[0]?.length || 0) < 8 ? 'Al menos 2 en defensa (DEF/LAT)' : 'Laterales y lineas cubiertas', ok: lineIssues.length === 0 },
       { label: 'Platinum repartidos', ok: evaluation.platinumSpread <= 1 },
       { label: 'Mejores jugadores por línea repartidos', ok: evaluation.eliteExcess === 0 },
-      { label: 'Jugadores lentos equilibrados', ok: evaluation.slowSpread <= 1 },
+      { label: 'Lentos y rápidos de campo equilibrados', ok: evaluation.paceExcess === 0 },
       { label: 'Movilidad muy baja repartida', ok: evaluation.verySlowSpread <= 1 },
       { label: 'Sin acumulación de lentitud por sector', ok: evaluation.mobilitySectorCost < 1e-6 },
       { label: 'Parejas a separar respetadas', ok: separationViolations(withSeparatedPairs(teams.map((team, i) => [...team, ...(benches[i] || [])]), separatedPairs)) === 0 },
@@ -6316,7 +6328,7 @@ export function SorteoLegacyPageIsland({ root }) {
         text += `${player.nombre.toUpperCase()} - ${assigned} - ${adjustedPositionRatingForTeamSize(player, assigned, team.length).toFixed(1)} pts\n`;
       });
       if ((benches[teamIndex] || []).length) text += `Banco de suplentes:\n${benches[teamIndex].map(player => player.nombre.toUpperCase()).join('\n')}\n`;
-      text += `Total: ${teamScore(team, assignments).toFixed(1)} pts | Lentos: ${team.filter(isLowRhythmPlayer).length}\n\n`;
+      text += `Total: ${teamScore(team, assignments).toFixed(1)} pts | Lentos: ${fieldPaceCounts(team, currentAssignments).slow} | Rápidos: ${fieldPaceCounts(team, currentAssignments).fast}\n\n`;
     });
     const link = document.createElement('a');
     link.href = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8;' }));
@@ -7326,6 +7338,7 @@ export function SorteoLegacyPageIsland({ root }) {
                     const benchFull = reserve.length >= payload.maxTeamSubstitutes;
                     const color = view.color || getTeamColor(teamIndex);
                     const currentAssignments = view.assignments || teamAssignments(teamIndex);
+                    const pace = fieldPaceCounts(team, currentAssignments);
                     const linePlayers = view.linePlayers || Object.fromEntries(PITCH_LINES.map((line) => [line, []]));
                     const summary = view.summary || teamTotalsSummary(team, assignments);
                     const topPlayerRanks = view.topPlayerRanks || new Map();
@@ -7414,7 +7427,7 @@ export function SorteoLegacyPageIsland({ root }) {
                         <div className="gf-pitch-team-head gf-premium-head">
                           <div className="gf-premium-identity">
                             <h3 data-team-title><span className="gf-premium-team-dot" aria-hidden="true" />{getTeamDisplayName(teamIndex)}</h3>
-                            <p>{team.length} jugadores · {team.filter(isLowRhythmPlayer).length} lentos{!isFormationEditor && team.length > 0 && <> · GEN medio {playerCardRating(team.reduce((total, player) => total + Number(player.puntuacion || 0), 0) / team.length)}</>}</p>
+                            <p>{team.length} jugadores · {pace.slow} lentos · {pace.fast} rápidos{!isFormationEditor && team.length > 0 && <> · GEN medio {playerCardRating(team.reduce((total, player) => total + Number(player.puntuacion || 0), 0) / team.length)}</>}</p>
                           </div>
                           <span className="gf-premium-score"><strong>{summary.adjusted.toFixed(1)}</strong><small>pts</small></span>
                           <div className="gf-premium-actions" data-html2canvas-ignore="true">
@@ -7701,7 +7714,7 @@ export function SorteoLegacyPageIsland({ root }) {
                               <span className={`h-3.5 w-3.5 shrink-0 rounded-sm border border-black/20 ${color.accent}`} style={{ backgroundColor: color.accentHex }} aria-hidden="true" />
                               {getTeamDisplayName(teamIndex)}
                             </h3>
-                            <p className="m-0 text-xs font-semibold text-slate-500">{team.length} jugadores | {team.filter(isLowRhythmPlayer).length} lentos</p>
+                            <p className="m-0 text-xs font-semibold text-slate-500">{team.length} jugadores | {pace.slow} lentos · {pace.fast} rápidos</p>
                           </div>
                           <span className={`inline-grid min-h-9 place-items-center rounded-md border px-3 text-sm font-black ${color.tag}`}>{summary.adjusted.toFixed(1)} pts</span>
                         </div>

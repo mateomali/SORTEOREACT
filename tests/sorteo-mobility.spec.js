@@ -24,8 +24,9 @@ test('separation editor and suggested swaps resolve the concentration without ch
   await selectRestrictionPlayer(editor, '2');
   await selectRestrictionPlayer(editor, '4');
   await editor.getByRole('button', { name:'Agregar restricción', exact:true }).click();
-  await expect(editor).toContainText('GUILLE y MARCELO');
+  await expect(editor.locator('[aria-label="Quitar separación entre GUILLE y MARCELO"]')).toHaveCount(1);
   await page.getByRole('button', { name:'Analizar equipos', exact:true }).click();
+  await page.getByRole('button', { name:/Detalle del análisis e intercambios/ }).click();
   const suggestions = page.getByRole('region', { name:'Intercambios para mejorar movilidad' });
   await expect(suggestions.getByRole('alert')).toBeVisible();
   await expect(suggestions.locator('[data-mobility-suggestion]').first()).toBeVisible();
@@ -43,6 +44,7 @@ test('separation editor and suggested swaps resolve the concentration without ch
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await pace.screenshot({ path:`outputs/mobility-explanation-${width}.png` });
   }
+  await page.getByRole('button', { name:'Cerrar ayuda: Detalle del análisis e intercambios' }).click();
   await editor.getByRole('button', { name:/Ver restricciones/ }).click();
   await editor.getByRole('button', { name:/Quitar separación/, includeHidden:true }).click();
   await page.getByRole('button', { name:'Cerrar Estos jugadores no pueden jugar juntos', exact:true }).click();

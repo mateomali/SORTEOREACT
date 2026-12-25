@@ -152,6 +152,19 @@ assert_formation_limits($ninePlayerValidSplit, true, '9 jugadores: 2 DEF + 2 LAT
 assert_formation_limits($ninePlayerTooManyForwards, true, '9 jugadores: 4 DEL es valido si la asignacion corrige el minimo de MED');
 assert_formation_limits($ninePlayerTooManyDefenders, true, '9 jugadores: 4 DEF/LAT es valido porque el maximo combinado por linea es 4');
 
+$paceTeams = [];
+foreach (['lento', 'rapido'] as $team => $keeperPace) {
+    foreach (['ARQ', 'DEF', 'DEF', 'MED', 'MED', 'DEL'] as $slot => $position) {
+        $pace = $slot === 0 ? $keeperPace : ($team === 0 && $slot === 1 ? 'lento' : 'rapido');
+        $paceTeams[$team][] = test_player(600 + $team * 10 + $slot, "P$team-$slot", $position, 4.0, $pace);
+    }
+}
+assert_true(validate_teams($paceTeams, 6, 10.0), 'El arquero lento no suma al desnivel de campo');
+$paceTeams[0][2]['rhythm'] = 2.0;
+$paceTeams[1][0]['rhythm'] = 2.0;
+$paceTeams[0][0]['rhythm'] = 5.0;
+assert_true(!validate_teams($paceTeams, 6, 10.0), 'Un arquero lento no compensa dos lentos de campo rivales');
+
 $unevenFloorTeams = [
     [
         test_player(401, 'FLOJO', 'MED', 1.0),

@@ -42,7 +42,7 @@ assert.equal(run('uneven.recorridoTotalGap'),0);
 assert.ok(run('uneven.recorridoScore > balanced.recorridoScore'),'Detect all-rounders concentrated despite equal sums');
 assert.equal(run('uneven.jointBalance'),run('(uneven.recorridoScore + uneven.generalScore)/2'));
 assert.ok(run('recorridoPointBalance([[player(1,4),player(2,4)],[player(3,4.1),player(4,4.1)]],[8,8],3).recorridoScore < 0.021'),'Small stat differences must stay small after normalization');
-assert.equal(run('isBetterDraw({jointBalance:0.1,paceExcess:2},{jointBalance:0.2,paceExcess:0})'),true,'Joint criterion precedes pace');
+assert.equal(run('isBetterDraw({jointBalance:0.1,paceExcess:2},{jointBalance:0.2,paceExcess:0})'),false,'Field pace precedes the joint criterion');
 assert.equal(run('isBetterDraw({jointBalance:0.1,paceExcess:0},{jointBalance:0.1,paceExcess:1})'),true,'Pace breaks equal primary scores');
 assert.equal(run('isBetterDraw({jointBalance:0,hardViolations:1},{jointBalance:1,hardViolations:0})'),false,'Mandatory restrictions remain first');
 assert.equal(run('isBetterDraw({jointBalance:0.1,shapePenalty:1},{jointBalance:0.2,shapePenalty:0})'),true,'Soft shape preference must not override the first balance priority');
