@@ -71,12 +71,13 @@ const cardBackgrounds = {
   supreme: 'assets/card-backgrounds/reference-supreme.png',
 };
 
-const compactCardBackgrounds = {
-  bronze: 'assets/card-backgrounds/ai-compact-bronze.png',
-  silver: 'assets/card-backgrounds/ai-compact-silver.png',
-  gold: 'assets/card-backgrounds/ai-compact-gold.png',
-  elite: 'assets/card-backgrounds/ai-compact-elite.png',
-  supreme: 'assets/card-backgrounds/ai-compact-platinum.png',
+const compactCardBackground = 'assets/card-backgrounds/compact-uniform.png';
+const compactFrameFilters = {
+  bronze: 'hue-rotate(-24deg) saturate(.8)',
+  silver: 'grayscale(1) brightness(1.18)',
+  gold: '',
+  elite: 'hue-rotate(212deg) saturate(1.35)',
+  supreme: 'hue-rotate(145deg) saturate(.48) brightness(1.18)',
 };
 
 const cardPalettes = {
@@ -2940,7 +2941,121 @@ export function restorePlayerExchanges(teams, assignments, exchanges, playerId) 
   return { teams: nextTeams, assignments: nextAssignments, exchanges: exchanges.filter((_, index) => !undone.has(index)) };
 }
 
-export function CompactPlayerCard({ player, assignedPosition, teamSize = null, topPlayerRank = null, laneRole = '', draggableProps = {}, onOpen, onDoubleOpen }) {
+function fitCompactName(plate) {
+  const text = plate.firstElementChild;
+  const width = plate.clientWidth;
+  const height = plate.clientHeight;
+  if (!width || !height) return;
+  text.style.fontSize = `${height}px`;
+  text.style.transform = '';
+  const naturalWidth = text.offsetWidth;
+  if (naturalWidth > width) {
+    const fit = width / naturalWidth;
+    const scale = Math.max(0.72, fit);
+    text.style.fontSize = `${height * fit / scale * 0.98}px`;
+    text.style.transform = `scaleX(${scale})`;
+  }
+}
+
+function CompactName({ name }) {
+  const plateRef = useRef(null);
+  useLayoutEffect(() => {
+    const plate = plateRef.current;
+    const fit = () => fitCompactName(plate);
+    const observer = new ResizeObserver(fit);
+    observer.observe(plate);
+    document.fonts.addEventListener('loadingdone', fit);
+    return () => {
+      observer.disconnect();
+      document.fonts.removeEventListener('loadingdone', fit);
+    };
+  }, [name]);
+  return (
+    <strong className="gf-player-name z-30" data-sorteo-card-text="1">
+      <span ref={plateRef} className="gf-player-name-text"><span>{name}</span></span>
+    </strong>
+  );
+}
+
+const pitchSkills = {
+  tecnica: ['Técnica', 'M12 2l2.6 7.4L22 12l-7.4 2.6L12 22l-2.6-7.4L2 12l7.4-2.6Z'],
+  ritmo_stat: ['Velocidad', 'M14 2L4 14h7l-1 8 10-13h-7Z'],
+  solidez: ['Solidez', 'M12 2l9 4v6q-1 6-9 10-8-4-9-10V6ZM12 3v18'],
+  ataque: ['Ataque', 'M20 12a8 8 0 1 1-8-8M16 12a4 4 0 1 1-4-4M12 12L22 2M17 3v4h4'],
+  pase_vision: ['Pase y visión', 'M2 12Q12-3 22 12Q12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0'],
+  resistencia: ['Despliegue', 'M2 12h5l3-9 4 18 3-9h5'],
+  compromiso: ['Equipo', 'M13 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM2 21v-2a7 6 0 0 1 14 0v2M17 4q6 3 0 7m1 3q4 1 4 6'],
+  mentalidad: ['Mentalidad', 'M8 22v-4A9 9 0 1 1 21 10l2 5h-4v5h-5v2M7 10l3 3 5-6'],
+  habilidad_arquero: ['Arquero', 'M6 21L2 11q0-3 3-1l2 3V5q1-3 3 0v5-7q2-3 3 0v7-6q2-3 3 0v7-4q2-3 3 0v9l-3 5Z'],
+};
+
+function PitchSpecialty({ player, position }) {
+  const detailsRef = useRef(null);
+  useLayoutEffect(() => {
+    const details = detailsRef.current;
+    const slot = details.closest('.gf-player-slot');
+    const line = details.closest('.gf-premium-line');
+    const control = line?.querySelector('.gf-premium-line-control');
+    if (!slot || !control) return;
+    // Keep the three stats in the line header, alongside its formation control.
+    const place = () => {
+      if (!details.offsetWidth) return;
+      const box = slot.getBoundingClientRect();
+      const label = control.getBoundingClientRect();
+      const left = label.right + 7;
+      const right = line.getBoundingClientRect().right - 5;
+      const zoom = slot.matches(':hover') && matchMedia('(hover:hover) and (prefers-reduced-motion:no-preference)').matches;
+      const scale = zoom ? 1.08 : 1;
+      const width = Math.min(details.offsetWidth, right - left);
+      const x = Math.max(left, Math.min(right - width, box.left + (box.width - width) / 2));
+      const y = label.top - box.top + (zoom ? 3 : 0);
+      details.style.left = `${(x - box.left + box.width * (scale - 1) / 2) / scale}px`;
+      details.style.top = `${(y + box.height * (scale - 1) / 2) / scale}px`;
+      details.style.transform = `scale(${width / details.offsetWidth / scale})`;
+    };
+    const observer = new ResizeObserver(place);
+    [details, slot, control, line].forEach(node => observer.observe(node));
+    slot.addEventListener('transitionend', place);
+    return () => {
+      observer.disconnect();
+      slot.removeEventListener('transitionend', place);
+    };
+  }, []);
+  const preferred = { ARQ: 'habilidad_arquero', DEF: 'solidez', LAT: 'ritmo_stat', MED: 'pase_vision', DEL: 'ataque' }[position];
+  const skills = Object.keys(pitchSkills)
+    .filter(key => key !== 'habilidad_arquero' || position === 'ARQ')
+    .map(key => ({ key, score: statValue(player, key) }))
+    .sort((a, b) => b.score - a.score || Number(b.key === preferred) - Number(a.key === preferred));
+  const { key } = skills[0];
+  const summary = skills.slice(0, 3).map(skill => [pitchSkills[skill.key][0], playerCardRating(skill.score)]);
+  return <>
+    <span className="gf-specialty" role="img" aria-label={summary[0].join(' ')}>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d={pitchSkills[key][1]} />
+      </svg>
+    </span>
+    <span ref={detailsRef} className="gf-specialty-details" aria-hidden="true" data-html2canvas-ignore="true">
+      {summary.map(([name, score]) => <span key={name}>{name} <b>{score}</b></span>)}
+    </span>
+  </>;
+}
+
+function PitchCrown({ rank, team, rating }) {
+  const label = `${['Mejor jugador', 'Segundo mejor jugador', 'Tercer mejor jugador'][rank]} · ${team} · ${rating} GEN`;
+  return (
+    <span className="gf-pitch-crown" data-team-top-player={rank + 1} role="img" aria-label={label} title={label}>
+      <svg viewBox="0 0 48 32" aria-hidden="true">
+        <path d="M7 29 2 6l12 7L24 1l10 12 12-7-5 23Z" fill="currentColor" stroke="#21170e" strokeWidth="2" strokeLinejoin="round" />
+        <path d="M4 9l10 6 3 10H8Zm40 0-10 6-3 10h9Z" fill="#000" opacity=".32" />
+        <path d="M6 11l8 4L24 4l10 11 8-4M9 26h30" fill="none" stroke="#fff" opacity=".75" strokeWidth="1.5" />
+        <path d={['M20 14l5-3v12m-4 0h8', 'M20 14c0-5 9-5 8 0 0 3-8 5-8 9h9', 'M20 11h8l-5 5c8-1 6 10-3 6'][rank]}
+          fill="none" stroke="#241908" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    </span>
+  );
+}
+
+export function CompactPlayerCard({ showSpecialty = false, teamName, player, assignedPosition, teamSize = null, topPlayerRank = null, laneRole = '', draggableProps = {}, onOpen, onDoubleOpen }) {
   const { dragging = false, selected = false, locked = false, swapTarget = false, ...domDraggableProps } = draggableProps;
   const adjusted = adjustedPositionRatingForTeamSize(player, assignedPosition, teamSize);
   const positionPenalty = positionPenaltyPercent(player, assignedPosition, teamSize);
@@ -2978,7 +3093,8 @@ export function CompactPlayerCard({ player, assignedPosition, teamSize = null, t
       }}
       onDoubleClick={(event) => { event.stopPropagation(); onDoubleOpen?.(event); }}
       aria-label={`Ver ficha de ${player.nombre}`}
-      title={`${player.nombre} · ${assignedPosition} · Arrastrá para mover o intercambiar`}
+      aria-description={`${assignedPosition} · Arrastrá para mover o intercambiar`}
+      title={showSpecialty ? undefined : `${player.nombre} · ${assignedPosition} · Arrastrá para mover o intercambiar`}
       data-pitch-selected={selected ? 'true' : undefined}
       data-card-tier={tier}
       data-sorteo-player-tier={tier}
@@ -2988,11 +3104,11 @@ export function CompactPlayerCard({ player, assignedPosition, teamSize = null, t
       <span
         className="absolute inset-0 z-0"
         style={{
-          backgroundImage: `url("${compactCardBackgrounds[tier] || compactCardBackgrounds.bronze}")`,
+          backgroundImage: `url("${compactCardBackground}")`,
           backgroundPosition: 'center',
           backgroundRepeat: 'no-repeat',
           backgroundSize: '100% 100%',
-          filter: `drop-shadow(0 0 4px ${lineGlow.glow}) drop-shadow(0 0 10px ${lineGlow.glow}) drop-shadow(0 2px 5px rgba(2,14,9,.45))`,
+          filter: `${compactFrameFilters[tier]} drop-shadow(0 0 4px ${lineGlow.glow}) drop-shadow(0 0 10px ${lineGlow.glow}) drop-shadow(0 2px 5px rgba(2,14,9,.45))`,
         }}
         aria-hidden="true"
       />
@@ -3028,8 +3144,10 @@ export function CompactPlayerCard({ player, assignedPosition, teamSize = null, t
       >
         <img className={`h-full w-full ${player.has_custom_photo ? 'object-cover object-center' : 'object-contain object-center opacity-55'}`} src={player.photo_path} alt="" style={playerPhotoPositionStyle(player)} data-player-photo-oval={player.has_custom_photo ? '1' : undefined} />
       </span>
+      {showSpecialty && topPlayerRank !== null && <PitchCrown rank={topPlayerRank} team={teamName} rating={playerCardRating(adjusted)} />}
+      {showSpecialty && <PitchSpecialty player={player} position={assignedPosition} />}
       <span className="gf-player-status-icons">
-      {topPlayerRank !== null ? (
+      {!showSpecialty && topPlayerRank !== null ? (
         <span
           data-team-top-player={topPlayerRank + 1}
           role="img"
@@ -3051,13 +3169,7 @@ export function CompactPlayerCard({ player, assignedPosition, teamSize = null, t
         ) : null}
       </span>
       <PositionPenaltyBubble percent={positionPenalty} />
-      <strong
-        className={`gf-player-name absolute left-[13%] right-[13%] top-[70%] bottom-[17%] z-30 flex items-center justify-center text-center font-black uppercase leading-none ${palette.text} ${textShadow}`}
-        style={{ margin: 0, padding: 0, lineHeight: 1, textAlign: 'center', fontSize: player.nombre.length > 18 ? 'clamp(5px, 9cqw, 12px)' : 'clamp(7px, 13cqw, 14px)' }}
-        data-sorteo-card-text="1"
-      >
-        <span className="gf-player-name-text">{player.nombre}</span>
-      </strong>
+      <CompactName name={player.nombre} />
     </button>
   );
 }
@@ -3441,7 +3553,7 @@ async function waitForExportReadiness(root) {
   const backgroundUrls = [
     resolvePageAssetUrl('assets/images/captain-field-bg-vertical.jpg'),
     ...Object.values(cardBackgrounds).map((path) => resolvePageAssetUrl(path)),
-    ...Object.values(compactCardBackgrounds).map((path) => resolvePageAssetUrl(path)),
+    resolvePageAssetUrl(compactCardBackground),
   ];
   await Promise.all([
     ...imageNodes.map(waitForImage),
@@ -6328,17 +6440,7 @@ export function SorteoLegacyPageIsland({ root }) {
       try {
         await waitForPaint();
         // Fit the full name inside the artwork before sizing the pitch rows.
-        copy.querySelectorAll('.gf-player-name').forEach((name) => {
-          const text = name.querySelector('.gf-player-name-text');
-          if (!text) return;
-          Object.assign(text.style, { display: 'block', webkitLineClamp: 'unset', maxHeight: 'none', overflow: 'visible', width: '100%', fontSize: 'inherit', lineHeight: 'inherit', flexShrink: '0' });
-          Object.assign(name.style, { overflow: 'visible', whiteSpace: 'normal', overflowWrap: 'anywhere', lineHeight: '1.1' });
-          let fontSize = parseFloat(window.getComputedStyle(name).fontSize);
-          while (fontSize > 1 && (text.scrollHeight > name.clientHeight || text.scrollWidth > name.clientWidth)) {
-            fontSize -= 0.25;
-            name.style.fontSize = `${fontSize}px`;
-          }
-        });
+        copy.querySelectorAll('.gf-player-name-text').forEach(fitCompactName);
         const pitchRows = exportCards.map(card => Array.from(card.querySelectorAll('.formation-line')));
         const rowHeights = PITCH_LINES.map((_, index) => Math.ceil(Math.max(...pitchRows.map(rows => rows[index].getBoundingClientRect().height))));
         exportCards.forEach(card => {
@@ -7488,6 +7590,8 @@ export function SorteoLegacyPageIsland({ root }) {
                                         data-player-key={key}
                                       >
                                         <CompactPlayerCard
+                                          showSpecialty
+                                          teamName={getTeamDisplayName(teamIndex)}
                                           player={player}
                                           topPlayerRank={topPlayerRanks.get(key) ?? null}
                                           assignedPosition={assigned}

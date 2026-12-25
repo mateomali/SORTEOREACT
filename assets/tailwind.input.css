@@ -24537,11 +24537,22 @@ body[class*="page-"]:where(:not(.goodfellas-2)) .content .sorteo-react-page [dat
   min-width: 0;
   aspect-ratio: 1000 / 1080;
 }
-.sorteo-react-page .gf-player-name {
-  overflow-wrap: anywhere;
-  white-space: normal;
+.gf-player-card > .gf-player-name {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  inset: 66.5% 11% auto;
+  height: 15%;
+  margin: 0;
+  padding: 0;
   overflow: hidden;
   line-height: 1;
+  color: var(--sorteo-card-text);
+  text-shadow: 0 1px 2px #000;
+  text-align: center;
+  font-weight: 700;
+  text-transform: uppercase;
 }
 .sorteo-react-page .gf-player-card > span { pointer-events: none; }
 .sorteo-react-page .gf-insert-before { outline: 2px dashed #d9f99d; outline-offset: 3px; }
@@ -24550,14 +24561,18 @@ body[class*="page-"]:where(:not(.goodfellas-2)) .content .sorteo-react-page [dat
   .sorteo-react-page .sorteo-teams-scroller { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
 }
 
-.sorteo-react-page .gf-player-name-text {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-  max-width: 100%;
-  max-height: 100%;
+.gf-player-card .gf-player-name-text {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  overflow: clip;
+  white-space: nowrap;
+  line-height: 1;
 }
+.gf-player-card .gf-player-name-text > span { flex: none; line-height: 1; }
 
 /* Draw workflow: deliberately scoped away from finalizar_partido's editor. */
 .sorteo-react-page.gf-draw-workflow { padding: 12px; gap: 16px; }
@@ -25892,8 +25907,6 @@ body.page-sorteo-legacy .content .gf-draw-admin .gf-draw-preparation-heading {
 .gf-jpg-export .gf-player-card .gf-player-injury-icon { width: 16px; }
 .gf-jpg-export .gf-player-card .sorteo-position-penalty { left: 12%; right: auto; top: 3%; }
 .gf-jpg-export .gf-player-card [data-player-position-locked] { right: 10%; top: 3%; width: 13px; height: 13px; }
-.gf-jpg-export .gf-player-card .gf-player-name { left: 12%; right: 12%; top: 71%; bottom: 16%; }
-.gf-jpg-export .gf-player-card .gf-player-name-text { text-align: center; }
 .gf-jpg-export .gf-export-comparison { grid-column: 1 / -1; min-width: 0; padding: 4px 0 0; color: #173c2e; }
 .gf-jpg-export .gf-export-comparison h3 { margin: 0 0 10px; font-size: 18px; line-height: 1.3; font-weight: 800; }
 .gf-jpg-export .gf-export-comparison [role='table'] { border: 1px solid #b7ccc1; border-radius: 8px; background: #fff; overflow: hidden; }
@@ -26553,10 +26566,10 @@ html body .sorteo-react-page.gf-draw-interface .gf-draw-close {
 .sorteo-react-page.gf-draw-interface {
   --primary: #073D30;
   --action: #087F5B;
-  --background: #F4F2EE;
+  --background: #eef3f5;
   --surface: #FFFFFF;
   --text: #172B25;
-  --muted: #64746E;
+  --muted: #475e61;
   --border: #DFE7E3;
   --danger: #DC2626;
   --warning: #D97706;
@@ -26615,10 +26628,101 @@ html body.page-draw-workspace .app-shell > header {
 }
 
 html body.page-sorteo-legacy .gf-draw-interface .gf-flow-intro {
-  gap: 8px;
-  padding: 12px 16px;
-  background: linear-gradient(110deg, #fff 38%, #f0f5fc 100%);
-  border-color: #cbd6e4;
+  gap: 14px;
+  padding: 16px;
+  background: #fff;
+  border-color: #cedbe0;
+}
+html body.page-sorteo-legacy .gf-draw-admin.gf-draw-interface .gf-flow-intro {
+  background:
+    radial-gradient(circle at 68% 0, transparent 80px, #ffffff12 81px 82px, transparent 83px),
+    linear-gradient(110deg, #062e29, #105348 64%, #103947);
+  border-color: #12483f;
+  box-shadow: 0 4px 12px #102e3614;
+}
+html body.page-sorteo-legacy .gf-draw-admin.gf-draw-interface .gf-heading-row h1 {
+  color: white !important;
+  -webkit-text-fill-color: currentColor !important;
+}
+html body.page-sorteo-legacy .gf-draw-admin.gf-draw-interface .gf-heading-row p:not([data-draw-status]) {
+  color: #d2e9e5 !important;
+  -webkit-text-fill-color: currentColor !important;
+}
+html body .gf-draw-admin.gf-draw-interface .gf-heading-row [data-draw-status] {
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #ffebc5;
+  color: #693c09;
+}
+html body .gf-draw-admin.gf-draw-interface .gf-heading-row [data-draw-status][data-ready=true] {
+  background: #cef5de;
+  color: #064831;
+}
+.gf-draw-admin.gf-draw-interface .gf-draw-section-nav a[aria-current=step] {
+  border-color: var(--draw-stage-chip);
+  box-shadow: inset 0 -3px var(--draw-stage-chip);
+}
+.gf-draw-admin.gf-draw-interface .gf-draw-section-nav a {
+  min-height: 52px;
+  padding-inline: 12px;
+}
+.gf-draw-interface .gf-draw-stage-header :is(.draw-help-trigger,.gf-preparation-toggle) {
+  --draw-button-fill: #fff;
+  --draw-button-border: var(--draw-stage-line);
+  --draw-button-ink: var(--draw-stage-accent);
+  --draw-button-hover: var(--draw-stage-wash);
+}
+html body .gf-draw-interface .gf-draw-stage .gf-draw-stage-icon {
+  background: var(--draw-stage-accent);
+  color: white;
+}
+.gf-draw-interface .gf-draw-stage-header .gf-draw-stage-step {
+  font-weight: 700;
+  letter-spacing: .055em;
+  text-transform: uppercase;
+}
+.gf-draw-interface .gf-draw-stage-header .gf-draw-stage-title p {
+  color: #42555e;
+}
+.gf-draw-interface .gf-draw-stage :is(select,input[type=search],input[type=text]) {
+  min-height: 44px;
+  border-radius: 9px;
+  border-color: #99acb6;
+}
+.gf-draw-interface .gf-draw-stage :is(select,input[type=search],input[type=text]):focus-visible {
+  outline: 2px solid var(--draw-stage-accent);
+  outline-offset: 2px;
+}
+.gf-draw-interface .gf-draw-stage .gf-keeper-names li {
+  padding: 5px 9px 5px 5px;
+  border-color: var(--draw-stage-line);
+  border-radius: 18px;
+  background: var(--draw-stage-wash);
+}
+.gf-draw-interface .gf-draw-stage .gf-draw-disclosure {
+  display: grid;
+  border: 1px solid #a8baca;
+  border-radius: 10px;
+  min-height: 48px;
+}
+.gf-draw-interface .gf-draw-stage details[open] > .gf-draw-disclosure {
+  background: #dce9f7;
+  border-color: #6583a4;
+}
+.gf-draw-interface .gf-draw-stage .gf-draw-disclosure::after {
+  flex: none;
+  align-self: center;
+}
+.gf-draw-interface .gf-draw-stage .gf-disclosure-value {
+  color: #34516a;
+  font-weight: 600;
+}
+.gf-draw-interface .gf-draw-stage .gf-shirt-control {
+  border-color: var(--draw-stage-line);
+  padding: 10px;
+}
+.gf-draw-interface .gf-draw-stage .gf-shirt-control select {
+  font-weight: 600;
 }
 .gf-draw-interface .gf-draw-header-tools { padding-bottom: 0; border: none; }
 html body.page-sorteo-legacy .gf-draw-interface .gf-heading-row h1,
@@ -26685,7 +26789,13 @@ html body .gf-draw-interface .gf-draw-preparation-column :is(.gf-goalkeeper-prep
   background: var(--surface);
 }
 .gf-draw-interface .gf-roster-dialog .gf-compact-dialog-head { background: var(--background); border-color: var(--border); }
-.gf-draw-interface .gf-roster-dialog .gf-compact-dialog-body { overflow-y: auto; overscroll-behavior: contain; }
+.gf-draw-interface .gf-roster-dialog .gf-compact-dialog-body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  align-content: start;
+}
+.gf-roster-dialog .gf-compact-dialog-body button[aria-pressed] { min-height: 44px; }
+.gf-roster-dialog .gf-roster-toolbar :is(input,select) { min-height: 44px; min-width: 0; }
 .gf-roster-toolbar {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
@@ -26696,7 +26806,7 @@ html body .gf-draw-interface .gf-draw-preparation-column :is(.gf-goalkeeper-prep
   font-size: 13px;
   color: var(--muted);
 }
-.gf-draw-interface .gf-modal-roster { gap: 0; border: 0; padding: 0; background: white; }
+.gf-draw-interface .gf-modal-roster { align-content: start; gap: 0; border: 0; padding: 0; background: white; }
 .gf-roster-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto auto;
@@ -26731,6 +26841,9 @@ html body .gf-draw-interface .gf-draw-preparation-column :is(.gf-goalkeeper-prep
 .gf-roster-health summary::-webkit-details-marker { display: none; }
 .gf-roster-health summary::after { content: '⌄'; }
 .gf-roster-health[open] { display: contents; }
+.gf-roster-health[open]::details-content { display: contents; }
+.gf-roster-health[open] summary { background: #d3ebe0; border-color: #29745d; }
+.gf-roster-health[open] summary::after { transform: rotate(180deg); }
 .gf-roster-health-slider {
   grid-column: 1 / -1;
   grid-row: 2;
@@ -26785,6 +26898,7 @@ html body .sorteo-react-page.gf-draw-interface #generateTeamsButton {
   .gf-draw-admin.gf-draw-interface .gf-draw-header-actions { grid-column: 3; grid-row: 1; }
   .gf-draw-admin.gf-draw-interface .gf-draw-header-actions > .gf-draw-overview-help { position: static; }
   .gf-draw-admin.gf-draw-interface .gf-workflow-header { grid-column: 2; grid-row: 1; }
+  html body .gf-draw-admin.gf-draw-interface .gf-heading-row { align-items: center; }
   .gf-draw-admin.gf-draw-interface .gf-draw-section-nav { grid-column: 1 / -1; }
   html body .gf-draw-admin.gf-draw-interface .gf-draw-stage#configuracion-sorteo { gap: 12px !important; }
 }
@@ -26812,13 +26926,62 @@ html body .sorteo-react-page.gf-draw-interface #generateTeamsButton {
   .gf-roster-toolbar > span { grid-column: 1 / -1; }
   .gf-roster-row { gap: 6px; }
   .gf-roster-row-actions { flex-direction: column; }
+  .sorteo-react-page.gf-draw-interface { --draw-pad: 12px; padding: 8px; gap: 12px; }
+  html body.page-sorteo-legacy .gf-draw-admin.gf-draw-interface .gf-flow-intro { padding: 12px; gap: 12px; }
+  .gf-draw-admin.gf-draw-interface .gf-draw-section-nav a { padding-inline: 7px; gap: 5px; }
+  .gf-draw-interface .gf-draw-section-nav a > span:nth-child(2) { overflow-wrap: anywhere; }
+  html body .sorteo-react-page.gf-draw-interface .gf-mobile-save-context .gf-button { width: auto !important; flex: 0 0 auto; }
+  .gf-draw-interface .gf-analysis-compact > .gf-draw-disclosure {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 3px;
+  }
+  .gf-draw-interface .gf-analysis-compact > .gf-draw-disclosure .gf-disclosure-value { grid-column: 1; margin: 0; }
+  .gf-draw-interface .gf-analysis-compact > .gf-draw-disclosure::after { grid-row: 1 / 3; }
+  .gf-draw-interface .gf-mobile-save-context .gf-mobile-save-status { font-size: 12px; color: #304758; font-weight: 600; }
+  html body .sorteo-react-page.gf-draw-interface .gf-sticky-save :is(.gf-button,summary) {
+    padding-inline: 6px !important;
+    gap: 5px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .gf-draw-interface .gf-sticky-save .gf-mobile-export-menu { border-radius: 14px; box-shadow: 0 8px 28px #102e3630; }
+  .gf-draw-interface .gf-draw-stage .gf-shirt-control { padding: 8px; }
+  .gf-draw-interface .gf-roster-avatar { width: 32px; height: 32px; }
+  .gf-draw-interface .gf-roster-row { padding-block: 10px; }
+  .gf-draw-interface .gf-roster-row strong { line-height: 1.25; }
+  .gf-draw-interface .gf-roster-row .gf-roster-health summary { padding-inline: 6px; }
 }
 @media (min-width: 360px) and (max-width: 760px) {
-  .gf-draw-admin.gf-draw-interface .gf-draw-header-tools:has(.gf-draw-more) {
+  .gf-draw-admin.gf-draw-interface .gf-draw-header-tools:has(.gf-draw-more):not(:has(.gf-draw-header-actions > .gf-button)) {
     grid-template-columns: auto minmax(0, 1fr);
   }
-  .gf-draw-admin.gf-draw-interface .gf-draw-header-actions:has(.gf-draw-more) { justify-content: flex-end; }
+  .gf-draw-admin.gf-draw-interface .gf-draw-header-actions:has(.gf-draw-more):not(:has(> .gf-button)) { justify-content: flex-end; }
   .gf-draw-interface .gf-draw-more > div { inset-inline: auto 0; }
+}
+@media (max-width: 440px) {
+  .gf-draw-admin.gf-draw-interface .gf-draw-header-tools:has(.gf-draw-header-actions > .gf-button) {
+    padding-inline-end: 0;
+  }
+  .gf-draw-admin.gf-draw-interface .gf-draw-header-actions:has(> .gf-button) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .gf-draw-admin.gf-draw-interface .gf-draw-more > summary { width: 100%; }
+  .gf-draw-interface .gf-draw-more > div { inset-inline: auto 0; }
+}
+@media (max-width: 374px) {
+  .gf-draw-admin.gf-draw-interface .gf-draw-section-nav a {
+    grid-template-columns: 1fr auto;
+    gap: 4px;
+    padding: 7px 9px;
+  }
+  .gf-draw-admin.gf-draw-interface .gf-draw-section-nav a > span:nth-child(2) {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    overflow-wrap: normal;
+    font-size: 12px;
+  }
+  .gf-draw-interface .gf-draw-section-nav a > svg { grid-column: 2; grid-row: 1; }
 }
 @media (prefers-reduced-motion: reduce) {
   .gf-draw-interface *, .gf-draw-interface *::before, .gf-draw-interface *::after {

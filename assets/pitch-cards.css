@@ -753,7 +753,15 @@ html body:is(.page-index, .page-historial) main.content .public-teams .team-form
 
 .gf-player-card > .sorteo-compact-rating {
   background: transparent;
-  top: 22%;
+  top: 18%;
+  width: 28% !important;
+  gap: 1cqw;
+}
+
+.gf-player-card .sorteo-compact-rating [data-sorteo-card-position] {
+  font-size: 11.5cqw !important;
+  line-height: 1;
+  letter-spacing: -.025em;
 }
 
 :is(
@@ -766,7 +774,6 @@ html body:is(.page-index, .page-historial) main.content .public-teams .team-form
 }
 
 :is(
-  .gf-player-card .sorteo-compact-rating [data-sorteo-card-position],
   html body .content .formation-player.formation-card-sin-stat.formation-card-compacta > .formation-card-position,
   body.page-finalizar-partido.page-sorteo-legacy .content .sorteo-team-card
     .sorteo-static-player-rating > span:not(.sorteo-static-player-form)
@@ -785,7 +792,6 @@ html body:is(.page-index, .page-historial) main.content .public-teams .team-form
 }
 
 :is(
-  .gf-player-card > .gf-player-name,
   html body .content :is(.team-formation, .captain-formation-field, .captain-editor-field, .multi-draw-pitch-view)
     .formation-player.formation-card-sin-stat.formation-card-compacta > .formation-player-name,
   .finish-formation-pitch-preview .sorteo-static-player-name
@@ -797,8 +803,97 @@ html body:is(.page-index, .page-historial) main.content .public-teams .team-form
   overflow: hidden;
 }
 
-.gf-player-card > .gf-player-name > .gf-player-name-text {
-  overflow-wrap: anywhere;
-  white-space: normal;
 }
+
+/* Sorteo pitch portraits and specialty badges */
+@layer properties {
+  .sorteo-react-page .gf-premium-team .gf-player-card > .sorteo-compact-photo[data-player-photo-frame] {
+    --gf-pitch-portrait-width: 58%;
+    inset: 13% 8% auto auto !important;
+    box-shadow: 0 0 0 1px #ffffff30, 0 3px 7px #0009;
+  }
+  .sorteo-react-page .gf-premium-team .gf-player-card > .sorteo-compact-rating > strong {
+    font-size: 17.5cqw !important;
+  }
+}
+.sorteo-react-page .gf-premium-team .sorteo-compact-photo:not([data-player-photo-frame]) {
+  background: radial-gradient(ellipse, #84949d77, transparent 72%);
+}
+.sorteo-react-page .gf-premium-team .sorteo-compact-photo:not([data-player-photo-frame]) img {
+  opacity: .85;
+}
+.gf-premium-team .gf-player-card::before {
+  content: ''; position: absolute; inset: 17% 8% 34%; z-index: 1;
+  background: repeating-linear-gradient(125deg, #ffffff08 0 1px, transparent 1px 5px);
+  pointer-events: none;
+}
+.gf-premium-team .gf-player-card .gf-specialty {
+  position: absolute; left: 8%; top: 45%; z-index: 30;
+  width: 21%; aspect-ratio: 1; border-radius: 50%; padding: 3%;
+  background: linear-gradient(150deg,#344049,#05080b 65%);
+  color: var(--sorteo-card-text); border: 1px solid currentColor;
+  box-shadow: 0 2px 4px #000a; display: grid; place-items: center;
+}
+.gf-premium-team .gf-player-card > .gf-pitch-crown {
+  position: absolute; width: 36%; left: 32%; top: -12%; z-index: 41;
+  color: #ffcf47; pointer-events: auto;
+  filter: drop-shadow(0 1px 1px #15100c) drop-shadow(0 0 4px currentColor);
+}
+.gf-premium-team .gf-pitch-crown[data-team-top-player="2"] { color: #d6e6f7; }
+.gf-premium-team .gf-pitch-crown[data-team-top-player="3"] { color: #e7975d; }
+.gf-pitch-crown svg { display: block; width: 100%; pointer-events: none; }
+.gf-premium-team .gf-player-card .gf-pitch-crown:hover ~ .gf-specialty-details { display: none; }
+.gf-premium-team .gf-player-card:has(.gf-specialty) > .gf-player-status-icons {
+  left: auto; right: 4%; top: 1%;
+}
+.gf-premium-team .gf-player-card:has(.gf-specialty):has([data-player-position-locked]) > .gf-player-status-icons {
+  top: 47%;
+}
+body.page-sorteo-legacy .sorteo-react-page .gf-premium-team .gf-player-card:has(.gf-specialty) > .sorteo-position-penalty {
+  left: 0; right: auto;
+}
+.gf-specialty svg { width: 100%; height: 100%; }
+.gf-specialty-details {
+  display: none; position: absolute; grid-auto-flow: column; gap: 9px; white-space: nowrap;
+  transform-origin: top left;
+  width: max-content; padding: 1px 8px; border: 1px solid #ffffff38; border-radius: 7px;
+  background: #041310fa; color: white; font: 600 12px/1.35 system-ui; box-shadow: 0 4px 12px #0006;
+  pointer-events: none; z-index: 60;
+}
+.gf-specialty-details > span { display: flex; justify-content: space-between; gap: 3px; }
+.gf-specialty-details > span:first-child { color: var(--sorteo-card-text); }
+
+.sorteo-teams-scroller[data-dragging=false] .gf-player-card:is(:focus-visible,[data-pitch-selected=true]) .gf-specialty-details { display: grid; }
+@media (hover:hover) {
+  .sorteo-teams-scroller[data-dragging=false] .gf-player-card:hover .gf-specialty-details { display: grid; }
+}
+@media (hover:hover) and (prefers-reduced-motion:no-preference) {
+  .sorteo-teams-scroller[data-dragging=false] .gf-player-card:hover {
+    transform: translateY(-3px) scale(1.08); z-index: 5;
+    animation: pitch-highlight .55s ease-out;
+  }
+  @keyframes pitch-highlight { 40% { filter: brightness(1.22) drop-shadow(0 5px 4px #00150d99); } }
+}
+.sorteo-react-page .gf-premium-team .gf-premium-pitch {
+  --gf-pitch-ink: rgba(142,255,224,.42);
+  box-shadow: inset 0 0 55px color-mix(in srgb, var(--gf-team-accent) 10%, transparent);
+}
+.sorteo-react-page .gf-premium-team .gf-premium-pitch::before {
+  background: repeating-linear-gradient(0deg, transparent 0 12.5%, #80ffd20b 12.5% 25%),
+    repeating-linear-gradient(80deg,#ffffff03 0 1px,transparent 1px 4px);
+  pointer-events: none;
+}
+.sorteo-react-page .sorteo-teams-scroller[data-show-both=true] { background-color: #031e1b; }
+.sorteo-react-page .gf-premium-team button.gf-player-card {
+  background: transparent !important;
+  overflow: visible !important;
+}
+.sorteo-react-page .gf-premium-team .gf-specialty-details > span,
+.sorteo-react-page .gf-premium-team .gf-specialty-details b {
+  color: #ecfff9 !important;
+  font: 600 11px/1.25 system-ui !important;
+  text-shadow: none !important;
+}
+.sorteo-react-page .gf-premium-team .gf-specialty-details > span:first-child b {
+  color: var(--sorteo-card-text) !important;
 }
