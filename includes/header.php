@@ -209,6 +209,12 @@ $navIsActive = static function (string $file) use ($activePage): bool {
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800;900&family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <?= $headExtraHtml ?>
+  <link rel="stylesheet" href="assets/night-home.css?v=<?= h((string) md5_file(__DIR__ . '/../assets/night-home.css')) ?>">
+  <link rel="stylesheet" href="assets/night-draw.css?v=<?= h((string) md5_file(__DIR__ . '/../assets/night-draw.css')) ?>">
+  <link rel="stylesheet" href="assets/night-players.css?v=<?= h((string) md5_file(__DIR__ . '/../assets/night-players.css')) ?>">
+  <link rel="stylesheet" href="assets/night-dates.css?v=<?= h((string) md5_file(__DIR__ . '/../assets/night-dates.css')) ?>">
+  <link rel="stylesheet" href="assets/night-stats.css?v=<?= h((string) md5_file(__DIR__ . '/../assets/night-stats.css')) ?>">
+  <link rel="stylesheet" href="assets/night-sections.css?v=<?= h((string) md5_file(__DIR__ . '/../assets/night-sections.css')) ?>">
   <link rel="stylesheet" href="assets/tailwind.css?v=<?= h($tailwindCacheHash) ?>">
   <?php if (!$disableContrastOverrides): ?>
     <link rel="stylesheet" href="assets/contrast-overrides.css?v=<?= h($contrastCacheHash) ?>">

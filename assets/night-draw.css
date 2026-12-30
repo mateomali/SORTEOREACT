@@ -1,0 +1,251 @@
+﻿/* Pizarra nocturna. Scope by mounted workspace, including partial navigation.
+   Leave player cards, pitch, exported images and modal interiors independent. */
+@layer night-draw {
+  body:has(.gf-draw-workflow) {
+    --night-draw-night: #061d19;
+    --night-draw-panel: #0b2a23;
+    --night-draw-line: #34584e;
+    --night-draw-ink: #f3f9ed;
+    --night-draw-accent: #cbff68;
+    --night-draw-soft: #c1dbd0;
+    background: var(--night-draw-night) !important;
+    & .app-shell, & main.content, & .gf-draw-workflow, & .gf-workflow-body, & .gf-workflow-main {
+      background: var(--night-draw-night) !important;
+      border-color: transparent !important;
+      box-shadow:none !important;
+    }
+    & .app-shell > header {background:#05231c !important;border-bottom:1px solid var(--night-draw-line) !important;}
+    & .gf-flow-intro {
+      background:linear-gradient(90deg,#082a22 20%,#082a22bb 49%,#082a22aa),url(night-pitch.svg) center 42% / 460px auto no-repeat,#082a22 !important;
+      border:1px solid var(--night-draw-line) !important;
+      box-shadow:none !important;
+    }
+    & .gf-heading-row h1, & .gf-draw-stage-title h2, & .gf-draw-results-heading {
+      font:clamp(25px,2vw,32px)/1.05 NightBarlow,sans-serif !important;
+      letter-spacing:.005em !important;
+      text-transform:uppercase !important;
+      color:var(--night-draw-ink) !important;
+      -webkit-text-fill-color:currentColor !important;
+    }
+    & .gf-heading-row h1 {font-size:clamp(35px,3vw,46px) !important;}
+    & .gf-heading-row [data-ready=true] {
+      background:#214c34 !important;
+      color:var(--night-draw-accent) !important;
+      border-color:#548453 !important;
+    }
+    & .gf-draw-section-nav a {
+      background:#10352e !important;
+      color:var(--night-draw-soft) !important;
+      border:1px solid #456b5e !important;
+      box-shadow:none !important;
+      & *, & { -webkit-text-fill-color:currentColor !important; }
+      & [class*=marker] {background:#234d42 !important;color:var(--night-draw-ink) !important;}
+      &[data-step-state=complete] {color:#a4eac8 !important;}
+      &[data-step-state=pending] {background:#0b241f !important;}
+      &[data-step-state=active] {
+        background:var(--night-draw-accent) !important;color:var(--night-draw-night) !important;
+        & .gf-draw-nav-marker {background:var(--night-draw-night) !important;color:var(--night-draw-accent) !important;}
+      }
+      &:hover {border-color:var(--night-draw-accent) !important;}
+    }
+    & .gf-draw-stage, & .gf-sticky-generate, & .gf-sticky-save {
+      background:var(--night-draw-panel) !important;
+      border-color:var(--night-draw-line) !important;
+      color:var(--night-draw-ink) !important;
+      box-shadow:none !important;
+    }
+    & .gf-draw-stage-header {
+      background:#103b30 !important;border-color:var(--night-draw-line) !important;
+    }
+    & .gf-draw-stage-icon {color:var(--night-draw-accent) !important;background:#08251e !important;}
+    & :is(.gf-draw-stage-step,.gf-keeper-count) {color:var(--night-draw-accent) !important;-webkit-text-fill-color:currentColor !important;}
+    & :is(.gf-draw-stage-title p,.gf-draw-task-description,.gf-draw-generation-summary,.gf-sticky-generate > span,.gf-mobile-save-status,.gf-draw-save-status) {
+      color:var(--night-draw-soft) !important;-webkit-text-fill-color:currentColor !important;
+    }
+    & :is(.gf-draw-header-tools,.gf-draw-stage-header,.gf-sticky-generate,.gf-sticky-save,.gf-draw-stage,.gf-workflow-header)
+      :is(.gf-button-quiet,.gf-button-secondary,.draw-help-trigger,.gf-draw-disclosure,.gf-draw-overview-help,.gf-draw-menu-trigger):not(dialog *, .gf-pitch-panel *, .gf-compact-dialog *) {
+      background:#173e35 !important; border:1px solid #517669 !important;
+      color:var(--night-draw-ink) !important;box-shadow:none !important;
+      & *, & { -webkit-text-fill-color:currentColor !important; }
+      & > span:not(.gf-draw-team-swatch) {color:inherit !important;}
+      &:hover, &[aria-pressed=true] {background:#205640 !important;border-color:var(--night-draw-accent) !important;}
+    }
+    & :is(.gf-draw-preparation-tools,.gf-separation-settings,.gf-scoring-panel,.gf-draw-shirts,.gf-pitch-view-tools,.gf-draw-team-controls) {
+      background:transparent !important; border-color:var(--night-draw-line) !important;
+    }
+    & :is(.gf-roster-summary,.gf-settings-heading,.gf-keeper-title,.gf-restriction-section-heading) h3,
+    & .draw-pots-setup > label, & .gf-draw-shirts legend, & .gf-shirt-control > span,
+    & .gf-generation-panel > label, & .gf-draw-team-controls label, & .gf-pitch-view-tools label,
+    & .gf-sticky-generate > div, & .gf-draw-stage > p {
+      color:var(--night-draw-ink) !important;-webkit-text-fill-color:currentColor !important;
+    }
+    & .gf-goalkeeper-preparation label:not(dialog *), & .gf-shirt-control:not(dialog *) {
+      background:#11372f !important;border-color:var(--night-draw-line) !important;
+      & :is(strong,small) {color:var(--night-draw-ink) !important;-webkit-text-fill-color:currentColor !important;}
+      &:has(input:checked) {background:#19492f !important;border-color:#9bd763 !important;}
+    }
+    & :is(.gf-draw-shirts,.draw-pots-setup > label,.gf-draw-team-controls) select:not(dialog *) {
+      background:#061f1a !important;color:var(--night-draw-ink) !important;
+      -webkit-text-fill-color:currentColor !important;border-color:#568175 !important;color-scheme:dark;
+    }
+    & :is(.gf-sticky-generate,.gf-sticky-save,.gf-generate-actions,.gf-desktop-draw-actions) :is(.gf-button-primary,#generateTeamsButton) {
+      background:var(--night-draw-accent) !important;color:var(--night-draw-night) !important;border-color:transparent !important;
+      & *, & {-webkit-text-fill-color:currentColor !important;}
+      &:enabled:hover {background:#dfffaa !important;}
+      &:disabled {opacity:.65 !important;}
+    }
+    & .gf-draw-workflow :focus-visible {outline:3px solid #80c9ff !important;outline-offset:2px;}
+    @media(max-width:760px) {
+      & .gf-flow-intro {background-position:center,right -64px top 42px !important;background-size:auto,300px auto !important;}
+    }
+  }
+}
+
+@layer night-draw {
+  body:has(.gf-draw-workflow) {
+    & .gf-draw-section-nav [data-step-state=active] small {color:#193828 !important;}
+    & .gf-team-column {background:transparent !important;}
+    & .gf-draw-team-controls {background:var(--night-draw-panel) !important;}
+    & .gf-draw-section-nav a > span:first-child {color:var(--night-draw-ink) !important;}
+    & .gf-draw-stage-icon svg {color:var(--night-draw-accent) !important;}
+  }
+}
+@layer night-draw {
+  body:has(.gf-draw-workflow) {
+    & [data-team-bench] :is(h4,p), & [data-sorteo-matchup-title] > span,
+    & .gf-restriction-section-heading h3 span, & .gf-draw-shirts .gf-shirt-control {
+      color:var(--night-draw-ink) !important;
+      -webkit-text-fill-color:currentColor !important;
+    }
+    & [data-team-bench] h4 span {color:#102e25 !important;-webkit-text-fill-color:currentColor !important;}
+    & .gf-draw-save-status > span {-webkit-text-fill-color:currentColor !important;}
+    & .gf-draw-section-nav a:nth-child(3):not([data-step-state=active]),
+    & #equipos-generados .gf-draw-stage-header {background:#292d47 !important;}
+    & .gf-draw-section-nav a:nth-child(4):not([data-step-state=active]),
+    & #download-controls .gf-draw-stage-header {background:#433626 !important;}
+    & .gf-draw-section-nav a:nth-child(2):not([data-step-state=active]),
+    & #configuracion-sorteo .gf-draw-stage-header {background:#143748 !important;}
+    & .gf-quick-analysis, & .gf-strength-comparison:not([open]) {
+      background:var(--night-draw-panel) !important;
+      border-color:var(--night-draw-line) !important;
+    }
+    & .gf-quick-analysis :is(p,li), & .gf-strength-comparison:not([open]) summary,
+    & .gf-strength-comparison:not([open]) summary span {
+      color:var(--night-draw-ink) !important;-webkit-text-fill-color:currentColor !important;
+    }
+  }
+}
+@layer night-draw {
+  body:has(.gf-draw-workflow) {
+    & .gf-generate-actions > div > p {
+      background:#382f1d !important;
+      border-color:#917442 !important;
+      color:#ffdf98 !important;
+      -webkit-text-fill-color:currentColor !important;
+    }
+    & .app-shell > header a[href="index.php"]:has(img)::after {
+      content:"Goodfellas Fútbol";
+      font:clamp(18px,1.8vw,25px)/1 NightBarlow,sans-serif;
+      text-transform:uppercase;
+      color:var(--night-draw-ink);
+      padding-left:8px;
+    }
+    @media(min-width:761px) {
+      & #mainNav, & #mainNav > a, & #mainNav > details > summary {
+        background:transparent !important;color:var(--night-draw-ink) !important;
+        border-color:transparent !important;box-shadow:none !important;
+        -webkit-text-fill-color:currentColor !important;
+      }
+      & #mainNav > a:is(:hover,:has(.gf-nav-current-mark)), & #mainNav summary:hover {
+        color:var(--night-draw-accent) !important;
+        box-shadow:inset 0 -2px var(--night-draw-accent) !important;
+      }
+    }
+  }
+}
+
+@layer night-draw {
+  .gf-draw-workflow .sorteo-analysis-panel {
+    background: #082a22 !important;
+    border: 1px solid #34584e !important;
+    border-radius: 12px !important;
+    & > h3 {
+      font: 26px/1.05 NightBarlow,sans-serif !important;
+      text-transform: uppercase;
+      color: #f3f9ed !important;
+      -webkit-text-fill-color: currentColor !important;
+    }
+    & [data-draw-analysis-overview] {
+      & :is(h4,h5,span,p,small,strong,th,td,caption) {
+        color: #f3f9ed !important;
+        -webkit-text-fill-color: currentColor !important;
+      }
+      & :is(.border, [data-analysis-chart]):not(:where([aria-hidden="true"])) {
+        background-color: #10372e !important;
+        border-color: #406457 !important;
+      }
+      & > div:first-child {
+        background: #f3f9ed !important;
+        & :is(h4,span,p,small,strong) { color: #082a22 !important; }
+        & strong.tabular-nums { white-space: nowrap; }
+      }
+      & :is(.text-xs, .gf-leader-name small) { color: #c1dbd0 !important; }
+      & :is([class*="7a4b00"],[data-warning=true]) { color: #ffda88 !important; }
+      & .gf-leader-name {
+        display: grid;
+        min-width: 0;
+        overflow-wrap: anywhere;
+        & small { font-size: 11px !important; }
+      }
+    }
+  }
+  .gf-copy-teams {
+    margin: auto !important;
+    width: min(460px, calc(100vw - 24px)) !important;
+    max-height: 90dvh !important;
+    & .gf-compact-dialog-head {
+      background: #10372e !important;
+      & h2 { color: #f3f9ed !important; -webkit-text-fill-color: currentColor !important; }
+    }
+    & .gf-compact-dialog-body > button {
+      background: #cbff68 !important;
+      color: #061d19 !important;
+      -webkit-text-fill-color: currentColor !important;
+    }
+  }
+  .gf-pace-table {
+    background: #10372e !important;
+    width: 100%;
+    table-layout: fixed;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    border-collapse: collapse;
+    & caption { font-weight: 800; text-align: left; padding-block: 4px 8px; }
+    & :is(th,td) {
+      border-radius: 0 !important;
+      background: #10372e !important;
+      text-align: center !important;
+      padding: 8px 4px !important;
+      border-bottom: 1px solid #406457 !important;
+      white-space: normal !important;
+      overflow-wrap: anywhere;
+    }
+    & th:first-child { width: 44%; text-align: left !important; padding-left: 8px !important; }
+    & :is(thead,tfoot) :is(th,td) { background: #194537 !important; font-weight: 700; }
+    & i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px !important; border: 1px solid #ffffff80; }
+  }
+  @media (max-width: 370px) {
+    .gf-sticky-save .gf-mobile-export > .gf-draw-menu-trigger {
+      display: flex !important;
+      justify-content: center !important;
+      gap: 3px !important;
+      padding-inline: 2px !important;
+      white-space: nowrap !important;
+      font-size: 12px !important;
+      min-height: 44px !important;
+      & svg { width: 14px !important; }
+      &::after { margin-inline: 1px !important; }
+    }
+    .gf-pace-table { font-size: 12px; }
+  }
+}

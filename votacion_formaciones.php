@@ -47,10 +47,17 @@ require __DIR__.'/includes/header.php';
 <?php if($authorized && $options): ?><nav class="community-jump" aria-label="Ir a una propuesta"><?php foreach($options as $i=>$o): ?><a href="#propuesta-<?= (int)$o['id'] ?>" data-jump-proposal="<?= (int)$o['id'] ?>">Propuesta <?= $i+1 ?> <span><span data-jump-count><?= (int)$o['count'] ?></span> votos</span></a><?php endforeach; ?></nav><?php endif; ?></header>
 <?php if(!$id): ?>
 <div class="community-dates">
-<?php foreach(db()->query('SELECT b.match_id,b.state,m.title,m.match_date FROM community_ballots b JOIN matches m ON m.id=b.match_id ORDER BY m.match_date DESC')->fetchAll() as $row): ?>
+<?php $ballotDates = db()->query('SELECT b.match_id,b.state,m.title,m.match_date FROM community_ballots b JOIN matches m ON m.id=b.match_id ORDER BY m.match_date DESC')->fetchAll(); ?>
+<?php if (!$ballotDates): ?>
+  <div class="card community-empty">
+    <p>Todavía no hay fechas con propuestas para votar.</p>
+    <a class="btn btn-primary" href="propuestas_equipos.php">Ver próximo partido</a>
+  </div>
+<?php endif; ?>
+<?php foreach($ballotDates as $row): ?>
 <a class="card" href="votacion_formaciones.php?match_id=<?= (int)$row['match_id'] ?>"><strong><?= h($row['title']) ?></strong><span><?= h($labels[$row['state']]??'') ?></span></a>
 <?php endforeach; ?></div>
-<?php elseif(!$ballot): ?><p>Todavia no se recibieron propuestas para esta fecha.</p>
+<?php elseif(!$ballot): ?><p>Todavía no se recibieron propuestas para esta fecha.</p>
 <?php elseif(!$authorized): ?>
 <form method="post" class="community-identity"><input type="hidden" name="csrf" value="<?= h(director_proposal_csrf()) ?>"><input type="hidden" name="match_id" value="<?= $id ?>"><label>Codigo de 4 digitos<input name="code" inputmode="numeric" pattern="[0-9]{4}" minlength="4" maxlength="4" required autocomplete="off"></label><button class="btn btn-primary" name="action" value="access">Entrar a la votacion</button></form>
 <?php else:

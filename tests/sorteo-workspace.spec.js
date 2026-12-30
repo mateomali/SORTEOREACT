@@ -23,7 +23,7 @@ async function openWorkspace(page, numTeams, overrides = {}) {
   };
   await page.route('**/__draw_workspace', route => route.fulfill({
     contentType: 'text/html; charset=utf-8',
-    body: `<!doctype html><html lang="es"><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/assets/tailwind.css"><link rel="stylesheet" href="/assets/pitch-cards.css"></head><body class="page-sorteo-legacy sorteo-page"><main class="content"><script src="/assets/player-rating.js"></script><script type="application/json" data-player-rating-policy>${policy}</script><div data-react-root data-react-island="sorteo_legacy_page" data-payload='${JSON.stringify(payload)}'></div></main><script type="module" src="/assets/react/react-app.js"></script></body></html>`,
+    body: `<!doctype html><html lang="es"><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/assets/night-home.css"><link rel="stylesheet" href="/assets/night-draw.css"><link rel="stylesheet" href="/assets/tailwind.css"><link rel="stylesheet" href="/assets/pitch-cards.css"></head><body class="page-sorteo-legacy sorteo-page"><main class="content"><script src="/assets/player-rating.js"></script><script type="application/json" data-player-rating-policy>${policy}</script><div data-react-root data-react-island="sorteo_legacy_page" data-payload='${JSON.stringify(payload)}'></div></main><script type="module" src="/assets/react/react-app.js"></script></body></html>`,
   }));
   await page.goto(`${base}/__draw_workspace`);
   await expect(page.locator('#generateTeamsButton')).toBeEnabled();
@@ -90,10 +90,10 @@ test('draw controls inherit site typography and have distinct button surfaces', 
     await page.setViewportSize({ width, height: 900 });
     await expect(generate).toHaveCSS('font-family', siteFont);
     await expect(roster).toHaveCSS('font-family', siteFont);
-    await expect(generate).toHaveCSS('background-color', 'rgb(7, 61, 48)');
-    await expect(roster).toHaveCSS('background-color', 'rgb(230, 237, 245)');
-    await expect(page.locator('.gf-draw-section-nav [aria-current=step]')).toHaveCSS('color', 'rgb(255, 255, 255)');
-    await expect(page.locator('#gf-draw-current-step')).toHaveCSS('color', 'rgb(220, 232, 249)');
+    await expect(generate).toHaveCSS('background-color', 'rgb(203, 255, 104)');
+    await expect(roster).toHaveCSS('background-color', 'rgb(23, 62, 53)');
+    await expect(page.locator('.gf-draw-section-nav [aria-current=step]')).toHaveCSS('color', 'rgb(6, 29, 25)');
+    await expect(page.locator('#gf-draw-current-step')).toHaveCSS('color', 'rgb(25, 56, 40)');
     const steps = page.locator('.gf-draw-section-nav > *');
     const stepColors = await steps.evaluateAll(nodes => nodes.map(node => getComputedStyle(node).backgroundColor));
     expect(new Set(stepColors).size).toBe(4);
@@ -192,8 +192,8 @@ for (const numTeams of [2, 3, 4]) {
     await openWorkspace(page, numTeams);
     await page.getByRole('button', { name: 'Generar equipos desde barra inferior' }).click();
     await expect(page.locator('.team-formation')).toHaveCount(numTeams, { timeout: 120000 });
-    await expect(page.locator('#equipos-generados .gf-draw-stage-header').first()).toHaveCSS('background-color', 'rgb(235, 221, 242)');
-    await expect(page.locator('#download-controls .gf-draw-stage-header').first()).toHaveCSS('background-color', 'rgb(250, 241, 228)');
+    await expect(page.locator('#equipos-generados .gf-draw-stage-header').first()).toHaveCSS('background-color', 'rgb(41, 45, 71)');
+    await expect(page.locator('#download-controls .gf-draw-stage-header').first()).toHaveCSS('background-color', 'rgb(67, 54, 38)');
     await expect(page.locator('#configuracion-sorteo')).toBeHidden();
     await page.getByRole('button', { name: 'Editar preparación y configuración' }).click();
     await expect(page.locator('#configuracion-sorteo')).toBeVisible();
@@ -215,3 +215,72 @@ for (const numTeams of [2, 3, 4]) {
     expect(errors).toEqual([]);
   });
 }
+
+test('the quick and full verdict agree and show field pace', async ({ page }) => {
+  await openWorkspace(page, 2);
+  await page.locator('#generateTeamsButton').click();
+  await expect(page.locator('.team-formation')).toHaveCount(2);
+  await page.locator('.gf-draw-analysis-toggle:visible').first().click({timeout:4000});
+  const overview = page.locator('[data-draw-analysis-overview]');
+  await expect(overview).toBeVisible();
+  const verdict = overview.locator('[data-draw-verdict]');
+  await expect(overview.locator(':scope > div').first()).toHaveCSS('background-color', 'rgb(243, 249, 237)');
+  await expect(verdict).toHaveAttribute('data-draw-verdict', /green|amber|red/);
+  await expect(page.locator('.gf-quick-analysis [data-draw-verdict]')).toHaveText(await verdict.textContent());
+  await expect(overview.locator('[data-balance-reasons]')).toContainText('Velocidad sin arqueros');
+  for (const width of [1440,390,320]) {
+    await page.setViewportSize({width,height:900});
+    await overview.evaluate(el=>el.scrollIntoView({behavior:'instant'}));
+    await page.screenshot({path: 'outputs/pizarra-analisis-'+width+'.jpg'});
+    expect(await overview.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBeTruthy();
+  }
+});
+
+test('verdict prioritizes mandatory conflicts and flags either pace imbalance', () => {
+  const source = readFileSync('src/pages/SorteoLegacyPageIsland.jsx', 'utf8');
+  const verdict = require('node:vm').runInNewContext(source.slice(source.indexOf('function drawVerdict('), source.indexOf('function DrawVerdict(')) + '\ndrawVerdict');
+  const ok = [{ ok: true }];
+  expect(verdict({ diff: 1 }, 0, ok).tone).toBe('green');
+  expect(verdict({ diff: 0 }, 1, ok).tone).toBe('red');
+  expect(verdict({ diff: 0 }, 0, [{ ok: false, required: true }]).tone).toBe('red');
+  expect(verdict({ diff: 2.1 }, 0, ok).tone).toBe('red');
+  expect(verdict({ diff: 1.2 }, 0, [{ ok: false }]).tone).toBe('amber');
+  expect(verdict({ diff: 0 }, 0, [{ ok: false }]).tone).toBe('amber');
+});
+
+test('mobile export stays on one line and offers the same teams when clipboard access fails', async ({ page }) => {
+  await page.setViewportSize({width:320,height:850});
+  await openWorkspace(page, 2);
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {value: {
+    writeText: async text => { window.copyAttempt = text; throw new Error('blocked'); }
+  }}));
+  await page.locator('#generateTeamsButton').click();
+  const trigger = page.locator('.gf-sticky-save .gf-mobile-export > summary');
+  await expect(trigger).toBeVisible();
+  expect(await trigger.evaluate(el => el.scrollWidth <= el.clientWidth && getComputedStyle(el).whiteSpace === 'nowrap')).toBeTruthy();
+  await trigger.click();
+  await page.screenshot({path:'.tmp/export-open.jpg'});
+  await page.getByRole('button', {name:'Copiar equipos',exact:true}).click();
+  const dialog = page.getByRole('dialog',{name:'Copiar equipos'});
+  await expect(dialog).toBeVisible();
+  const text = await page.evaluate(() => window.copyAttempt);
+  expect(text).toContain('Jugador de prueba 10'.toUpperCase());
+  const field = dialog.locator('textarea');
+  await expect(field).toHaveValue(text);
+  await dialog.getByText('Seleccionar todo').click();
+  expect(await field.evaluate(el => el.selectionEnd-el.selectionStart)).toBe(text.length);
+  await page.screenshot({path:'.tmp/copy-dialog.jpg'});
+  await page.keyboard.press('Escape');
+  await expect(dialog).not.toBeVisible();
+  await page.locator('.gf-sticky-save').getByText('Analizar',{exact:true}).click();
+  const rows = page.locator('.gf-pace-table tbody tr');
+  await expect(rows).toHaveCount(2);
+  for (const row of await rows.all()) {
+    const counts = await row.locator('td').allTextContents();
+    expect(Number(counts[0])+Number(counts[1])).toBe(4);
+  }
+  const leader = page.locator('.gf-leader-name small').first();
+  await expect(leader).toBeVisible();
+  await leader.evaluate(el => el.scrollIntoView({block:'center',behavior:'instant'}));
+  await page.screenshot({path:'.tmp/leaders.jpg', animations:'disabled'});
+});

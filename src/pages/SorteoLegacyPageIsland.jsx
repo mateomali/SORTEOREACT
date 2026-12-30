@@ -4261,9 +4261,21 @@ function PlayerEquivalents({ teams, assignments, teamName }) {
   </div>;
 }
 
+function drawVerdict(evaluation, conflicts, rules) {
+  const critical = conflicts || evaluation.diff > 2 || rules.some(rule => rule.required && !rule.ok);
+  if (critical) return { tone: 'red', label: 'Requiere revisión', color: '#a32626' };
+  if (rules.some(rule => !rule.ok)) return { tone: 'amber', label: 'Con aspectos a revisar', color: '#825000' };
+  return { tone: 'green', label: 'Equilibrado', color: '#086142' };
+}
+
+function DrawVerdict({ analysis }) {
+  const { tone, label, color } = analysis.verdict;
+  return <strong data-draw-verdict={tone}><span aria-hidden="true" className="mr-1 inline-block h-2.5 w-2.5 rounded-full" style={{ backgroundColor: color }} />{label}</strong>;
+}
+
 function DrawAnalysisOverview({ analysis, teamColor }) {
   const labels = { ARQ: 'Arqueros', DEF: 'Defensa', MED: 'Mediocampo', DEL: 'Ataque' };
-  const teamNames = analysis.summaries.map((_, index) => teamColor(index).label);
+  const teamNames = analysis.summaries.map(team => team.name);
   const colors = analysis.summaries.map((_, index) => teamColor(index).accentHex);
   const metrics = [
     { key: 'total', label: 'Puntaje total', values: analysis.summaries.map(team => team.total), limit: 1 },
@@ -4274,27 +4286,51 @@ function DrawAnalysisOverview({ analysis, teamColor }) {
   const lineMetrics = metrics.filter(metric => PITCH_LINES.includes(metric.key));
   const biggestGap = lineMetrics.reduce((largest, metric) => countSpread(metric.values) > countSpread(largest.values) ? metric : largest);
   const largestGap = countSpread(biggestGap.values);
-  const status = analysis.separationConflicts || analysis.diff > 2 ? 'Requiere revisión'
-    : analysis.diff <= 1 ? 'Puntaje general parejo' : 'Diferencia general moderada';
+  const pace = analysis.mobility;
+  const shortNames = teamNames.map(name => name.replace(/^EQUIPO /i, ''));
   const mobilityIssue = analysis.mobility.mobilitySummaries.flatMap((summary, teamIndex) => summary.sectors
     .filter(sector => sector.concentration > 1e-6).map(sector => ({ teamIndex, ...sector })))
     .sort((a, b) => b.concentration - a.concentration)[0];
-  const priority = analysis.separationConflicts ? 'Hay parejas que deben separarse.'
-    : analysis.eliteExcess ? 'Hay jugadores destacados de la misma línea juntos.'
-    : analysis.diff > 1 ? `La diferencia general supera el margen de 1 punto.`
+  const priority = analysis.separationConflicts ? 'Separá los grupos en conflicto, incluidos los suplentes.'
+    : alerts.some(rule => rule.required) ? 'Revisá antes de guardar. ' + alerts.find(rule => rule.required).label + '.'
+    : analysis.diff > FOOTBALL_BALANCE_MARGIN + 1e-6 ? 'El puntaje supera el margen automático de 1 punto. Probá otra variante.'
+    : pace.paceExcess ? 'Revisá primero la velocidad de campo. Buscá una diferencia máxima de uno en cada grupo.'
+    : analysis.eliteExcess ? 'Revisá los destacados de la misma línea que quedaron juntos.'
     : largestGap > 2 ? `${biggestGap.label}: ${teamNames[biggestGap.values.indexOf(Math.max(...biggestGap.values))]} tiene una ventaja de ${largestGap.toFixed(1)} pts sobre ${teamNames[biggestGap.values.indexOf(Math.min(...biggestGap.values))]}.`
     : mobilityIssue ? `Movilidad a revisar: ${teamNames[mobilityIssue.teamIndex]}, ${labels[mobilityIssue.line].toLowerCase()} (${mobilityIssue.players.filter(player => statValue(player, 'ritmo_stat') < 3).map(player => player.nombre).join(' y ')}).`
     : alerts.length ? `Revisá ${alerts[0].label.toLowerCase()}.` : 'Las reglas de equilibrio evaluadas se cumplen.';
   return <div className="grid min-w-0 gap-3" aria-label="Diferencias clave" data-draw-analysis-overview>
     <div className="grid gap-1 rounded-lg border border-[#d7e6df] bg-[#f8fbfa] p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
       <div className="min-w-0">
-        <h4 className="m-0 text-base font-black text-[#07130f]">{status}</h4>
+        <h4 className="m-0 text-base font-black text-[#07130f]"><DrawVerdict analysis={analysis} /></h4>
         <p className="m-0 mt-1 text-sm text-[#526b62]">{priority}</p>
       </div>
       <div className="flex items-baseline gap-2 sm:flex-col sm:items-end sm:gap-0">
         <strong className={`text-2xl font-black tabular-nums ${analysis.diff > 1 ? 'text-[#7a4b00]' : 'text-[#063d2b]'}`}>{analysis.diff.toFixed(1)} <small className="text-sm">pts</small></strong>
-        <span className="text-xs text-[#526b62]">Diferencia total</span>
+        <span className="text-xs text-[#526b62]">Diferencia total · margen de 1 punto</span>
       </div>
+    </div>
+    <div className="grid gap-2 text-sm text-[#07130f]" data-balance-reasons>
+      <table className="gf-pace-table">
+        <caption>Velocidad sin arqueros</caption>
+        <thead><tr><th scope="col">Equipo</th><th scope="col">Lentos</th><th scope="col">Rápidos</th></tr></thead>
+        <tbody>{analysis.summaries.map((team, index) => <tr key={index}>
+          <th scope="row"><i aria-hidden="true" style={{ backgroundColor: colors[index] }} />{shortNames[index]}</th>
+          <td>{team.pace.slow}</td><td>{team.pace.fast}</td>
+        </tr>)}</tbody>
+        <tfoot><tr><th scope="row">Diferencia máxima</th>
+          {[pace.slowSpread, pace.fastSpread].map((value, i) => <td key={i} data-warning={value > 1}>{value}{value > 1 && ' · Revisar'}</td>)}
+        </tr></tfoot>
+      </table>
+      <p className="m-0 text-xs">El objetivo es que la diferencia sea de 0 o 1 en cada columna.</p>
+      <p className="m-0"><strong>Separaciones.</strong> {analysis.conflictNames.length ? analysis.conflictNames.join(' · ') : analysis.groupCount ? 'Se respetan los ' + analysis.groupCount + ' grupos configurados, incluidos los suplentes.' : 'Sin grupos configurados.'}</p>
+      {analysis.eliteLines.flatMap(({ line, eliteGroups }) => {
+        const group = eliteGroups.find(item => item.excess > 0);
+        if (!group) return [];
+        return group.counts.map((count, index) => count > Math.min(...group.counts) + 1
+          ? <p key={line + index} className="m-0"><strong>{labels[line]} · {teamNames[index]}.</strong> {group.players.filter(player => player.teamIndex === index).map(player => player.name).join(', ')} reúnen {count} de los {group.players.length} mejores de su línea natural, incluidos los empates.</p>
+          : null);
+      })}
     </div>
     <section className="grid min-w-0 gap-2" aria-label="Gráficos de equilibrio">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -4333,7 +4369,7 @@ function DrawAnalysisOverview({ analysis, teamColor }) {
             <div className="flex min-w-0 flex-wrap gap-1.5">
               {elitePlayers.length ? elitePlayers.slice(0, Math.max(teamNames.length, 4)).map(player => <span key={player.key} className="inline-flex max-w-full items-center gap-1 rounded border border-[#d7e6df] px-1.5 py-1 text-xs" title={teamNames[player.teamIndex]}>
                 <span className="h-2.5 w-2.5 shrink-0 rounded-sm border border-[#94a3b8]" style={{ backgroundColor: colors[player.teamIndex] }} aria-hidden="true" />
-                <strong className="min-w-0 break-words text-[#07130f]">{player.name}</strong><span className="shrink-0 font-semibold text-[#526b62]">{playerCardRating(player.rating)}</span><span className="sr-only">{teamNames[player.teamIndex]}</span>
+                <span className="gf-leader-name"><strong>{player.name}</strong><small>{shortNames[player.teamIndex]}</small></span><span className="shrink-0 font-semibold text-[#526b62]">{playerCardRating(player.rating)}</span>
               </span>) : <span className="text-xs text-[#526b62]">Sin representantes</span>}
               {elitePlayers.length > Math.max(teamNames.length, 4) && <span className="text-xs text-[#526b62]">+{elitePlayers.length - Math.max(teamNames.length, 4)} empatados en el detalle</span>}
             </div>
@@ -5122,7 +5158,7 @@ export function SorteoLegacyPageIsland({ root }) {
         tierCounts,
         lineText: formatLineCounts(counts),
         tierText: formatTierCounts(tierCounts),
-        lowRhythm: fieldPaceCounts(team, currentAssignments).slow,
+        pace: fieldPaceCounts(team, currentAssignments),
         irregular: team.filter(isIrregularPlayer).length,
         repeatedPairs: teamRepeatedPairs(team, payload.pairHistory),
         secondaryPlayers,
@@ -5147,15 +5183,27 @@ export function SorteoLegacyPageIsland({ root }) {
         })
         .map((line) => `${summary.name}: ${line}`);
     });
+    const groups = normalizeSeparatedPairs(separatedPairs);
+    const rosters = teams.map((team, i) => [...team, ...(benches[i] || [])]);
+    const separationConflicts = separationViolations(withSeparatedPairs(rosters, groups));
+    const conflictNames = rosters.flatMap((roster, i) => groups.flatMap(group => {
+      const together = roster.filter(player => group.includes(playerKey(player)));
+      return together.length > 1 ? [summaries[i].name + ' · ' + together.map(player => player.nombre).join(' y ')] : [];
+    }));
+    const hard = evaluation.hardConstraints;
     const ruleChecks = [
-      { label: 'Un arquero por equipo', ok: summaries.every((summary) => Number(summary.counts.ARQ || 0) === 1) },
-      { label: (teams[0]?.length || 0) < 8 ? 'Al menos 2 en defensa (DEF/LAT)' : 'Laterales y lineas cubiertas', ok: lineIssues.length === 0 },
-      { label: 'Platinum repartidos', ok: evaluation.platinumSpread <= 1 },
+      { label: 'Equipos del mismo tamaño y sin jugadores duplicados', required: true, ok: hard.sizes && hard.unique },
+      { label: 'Posiciones y adaptaciones permitidas', required: true, ok: hard.naturalPositions && !hard.coverageViolations },
+      ...(generatedPots ? [{ label: 'Parejas de potes separadas', required: true, ok: teamsSeparateTwoPlayerPots(rosters, generatedPots) }] : []),
+      { label: 'Diferencia total de hasta 1 punto', ok: evaluation.diff <= FOOTBALL_BALANCE_MARGIN + 1e-6 },
+      { label: 'Un arquero por equipo', required: true, ok: hard.goalkeeperRule && summaries.every((summary) => Number(summary.counts.ARQ || 0) === 1) },
+      { label: (teams[0]?.length || 0) < 8 ? 'Al menos 2 en defensa (DEF/LAT)' : 'Laterales y lineas cubiertas', required: true, ok: lineIssues.length === 0 },
+      { label: 'Platinum repartidos', required: !hard.platinum, ok: hard.platinum && evaluation.platinumSpread <= 1 },
       { label: 'Mejores jugadores por línea repartidos', ok: evaluation.eliteExcess === 0 },
       { label: 'Lentos y rápidos de campo equilibrados', ok: evaluation.paceExcess === 0 },
       { label: 'Movilidad muy baja repartida', ok: evaluation.verySlowSpread <= 1 },
       { label: 'Sin acumulación de lentitud por sector', ok: evaluation.mobilitySectorCost < 1e-6 },
-      { label: 'Parejas a separar respetadas', ok: separationViolations(withSeparatedPairs(teams.map((team, i) => [...team, ...(benches[i] || [])]), separatedPairs)) === 0 },
+      { label: 'Parejas a separar respetadas', ok: separationConflicts === 0 },
       { label: 'Irregulares repartidos', ok: evaluation.irregularSpread <= 1 },
       { label: 'Fuerza por linea pareja', ok: evaluation.lineStrengthSpread <= 2 },
       { label: 'Perfiles fuertes y flojos repartidos', ok: evaluation.profileDistributionSpread <= 1 },
@@ -5175,7 +5223,8 @@ export function SorteoLegacyPageIsland({ root }) {
     return {
       diff: evaluation.diff,
       mobility: evaluation,
-      separationConflicts: separationViolations(withSeparatedPairs(teams.map((team, i) => [...team, ...(benches[i] || [])]), separatedPairs)),
+      separationConflicts, conflictNames, groupCount: groups.length,
+      verdict: drawVerdict(evaluation, separationConflicts, ruleChecks),
       slowSpread: evaluation.slowSpread,
       irregularSpread: evaluation.irregularSpread,
       platinumSpread: evaluation.platinumSpread,
@@ -5186,11 +5235,11 @@ export function SorteoLegacyPageIsland({ root }) {
       tierSpread,
       historicalPenalty: historicalRepeatPenalty(teams, payload.pairHistory),
       ruleChecks,
-      decisionText: `Se respetan las restricciones de posiciones, arqueros y separaciones. Dentro del margen automático de 1 punto se prioriza separar a los mejores de cada línea y luego se optimizan fuerza por línea, despliegue, movilidad y perfiles. El historial solo favorece intercambios equivalentes que conservan el equilibrio.`,
+      decisionText: 'El sorteo equilibrado busca respetar las restricciones y un margen de 1 punto. Dentro de ese margen prioriza repartir lentos y rápidos de campo, luego los mejores de cada línea natural. El historial favorece intercambios equivalentes. Las alertas describen el reparto actual.',
       summaries,
       comparisons,
     };
-  }, [assignments, getTeamDisplayName, payload.drawBalanceWeights, payload.pairHistory, teams, separatedPairs, benches]);
+  }, [assignments, getTeamDisplayName, payload.drawBalanceWeights, payload.pairHistory, teams, separatedPairs, benches, generatedPots]);
 
   const manualMoveComparison = useMemo(() => {
     if (!manualComparisonBefore?.teams || !teams) return null;
@@ -5216,6 +5265,8 @@ export function SorteoLegacyPageIsland({ root }) {
     if (!drawAnalysis) return null;
     const riskCandidates = [
       drawAnalysis.separationConflicts ? 'hay parejas obligatorias en el mismo equipo' : '',
+      drawAnalysis.diff > FOOTBALL_BALANCE_MARGIN + 1e-6 ? 'se supera el margen de 1 punto' : '',
+      drawAnalysis.mobility.fastSpread > 1 ? 'rápidos concentrados en un equipo' : '',
       drawAnalysis.mobility.verySlowSpread > 1 ? 'movilidad muy baja concentrada en un equipo' : '',
       drawAnalysis.mobility.mobilitySectorCost > 1e-6 ? 'lentitud acumulada en un sector' : '',
       drawAnalysis.slowSpread > 1 ? `velocidad despareja (${drawAnalysis.slowSpread})` : '',
@@ -5224,6 +5275,7 @@ export function SorteoLegacyPageIsland({ root }) {
       drawAnalysis.platinumSpread > 1 ? `platinum desparejos (${drawAnalysis.platinumSpread})` : '',
       drawAnalysis.lineStrengthSpread > 2 ? `diferencia por linea (${drawAnalysis.lineStrengthSpread.toFixed(1)})` : '',
       drawAnalysis.profileDistributionSpread > 1 ? `perfiles fuertes/flojos desparejos (${drawAnalysis.profileDistributionSpread})` : '',
+      drawAnalysis.ruleChecks.find(rule => !rule.ok)?.label,
     ].filter(Boolean);
     const suggestion = drawAnalysis.diff > 2
       ? 'Probar una variante o mover un jugador fuerte al equipo menor.'
@@ -5231,7 +5283,7 @@ export function SorteoLegacyPageIsland({ root }) {
         ? 'Revisar la alerta principal antes de guardar.'
         : 'Guardar el sorteo si la distribucion visual te cierra.';
     return {
-      balance: drawAnalysis.diff <= 1 ? 'Muy parejo' : drawAnalysis.diff <= 2 ? 'Parejo con leve ventaja' : 'Ventaja clara',
+      balance: drawAnalysis.verdict.label,
       risk: riskCandidates[0] || 'Sin alerta fuerte',
       suggestion,
       teams: drawAnalysis.summaries.map((summary) => ({
@@ -6391,6 +6443,7 @@ export function SorteoLegacyPageIsland({ root }) {
     URL.revokeObjectURL(link.href);
   };
 
+  const [manualTeamsText, setManualTeamsText] = useState('');
   const copyTeams = async () => {
     if (!teams) {
       setError('Primero genera los equipos.');
@@ -6398,11 +6451,12 @@ export function SorteoLegacyPageIsland({ root }) {
     }
     const teamSymbols = { ROSA: '🩷', AZUL: '💙', NARANJA: '🧡', NEGRO: '🖤', VERDE: '💚', CAMISADO: '👕', DESCAMISADO: '🤍' };
     const text = teams.map((team, teamIndex) => `Equipo ${teamSymbols[getTeamColor(teamIndex).name]}\n${team.map((player) => player.nombre.toUpperCase()).join('\n')}${(benches[teamIndex] || []).length ? '\nBanco de suplentes:\n' + benches[teamIndex].map(player => player.nombre.toUpperCase()).join('\n') : ''}`).join('\n\n');
+    const message = `Fecha: ${payload.match?.matchDate || ''}\nCopa: "${payload.match?.title || ''}"\n\n${text}`;
     try {
-      await navigator.clipboard.writeText(`Fecha: ${payload.match?.matchDate || ''}\nCopa: "${payload.match?.title || ''}"\n\n${text}`);
+      await navigator.clipboard.writeText(message);
       setSuccess('Equipos copiados al portapapeles.');
     } catch {
-      setError('No se pudo copiar al portapapeles.');
+      setManualTeamsText(message);
     }
   };
 
@@ -6557,7 +6611,7 @@ export function SorteoLegacyPageIsland({ root }) {
   const saveDraw = async () => {
     if (payload.invitationMode) return;
     if (savingDraw) return;
-    if (teams && separationViolations(withSeparatedPairs(teams.map((team, i) => [...team, ...(benches[i] || [])]), separatedPairs))) {
+    if (teams && separationConflicts) {
       setError('Hay una pareja marcada para separar en el mismo equipo. Intercambiá un jugador o quitá esa regla antes de guardar.'); return;
     }
     if (!isFormationEditor && payload.links?.finish && hasSavedDraw && redrawsUsedThisSession === 0 && teams
@@ -6637,7 +6691,7 @@ export function SorteoLegacyPageIsland({ root }) {
     if (payload.invitationMode) return;
     if (payload.proposalMode) return saveDraw();
     if (savingDraw) return;
-    if (teams && separationViolations(withSeparatedPairs(teams.map((team, i) => [...team, ...(benches[i] || [])]), separatedPairs))) {
+    if (teams && separationConflicts) {
       setError('Hay una pareja marcada para separar en el mismo equipo. Intercambiá un jugador o quitá esa regla antes de guardar.'); return;
     }
     const submittedSnapshot = lineupSnapshot;
@@ -7875,7 +7929,8 @@ export function SorteoLegacyPageIsland({ root }) {
             </button>
             <details className="gf-quick-analysis gf-analysis-compact" aria-label="Análisis de equipos" data-html2canvas-ignore="true">
               <summary className="gf-draw-disclosure">Resumen del equilibrio <span className="gf-disclosure-value">{drawAnalysis.ruleChecks.filter(rule => !rule.ok).length ? `${drawAnalysis.ruleChecks.filter(rule => !rule.ok).length} ${drawAnalysis.ruleChecks.filter(rule => !rule.ok).length === 1 ? 'aspecto' : 'aspectos'} para revisar` : 'Sin alertas'}</span></summary>
-              <p>{actionAnalysis?.balance}</p>
+              <p><DrawVerdict analysis={drawAnalysis} /> · Diferencia total {drawAnalysis.diff.toFixed(1)} / 1 punto</p>
+              <p>Sin arqueros · Diferencia de lentos {drawAnalysis.mobility.slowSpread} y de rápidos {drawAnalysis.mobility.fastSpread}.</p>
               <p>{drawAnalysis.eliteExcess === 0 ? 'Los mejores jugadores de cada línea están repartidos.' : 'Hay jugadores destacados de la misma línea juntos; revisá el detalle.'}</p>
               <ul>{drawAnalysis.ruleChecks.filter(rule => !rule.ok).map(rule => <li key={rule.label}>{rule.label}</li>)}</ul>
               <ul>{drawAnalysis.comparisons.slice(0, 3).map(item => <li key={item.field}>{item.label}: {item.highTeam} +{item.diff.toFixed(1)}</li>)}</ul>
@@ -8119,7 +8174,7 @@ export function SorteoLegacyPageIsland({ root }) {
                     <div className="grid gap-2 text-xs font-bold text-[#526b62] sm:grid-cols-2">
                       <p className="m-0 rounded border border-[#d7e6df] bg-[#f8fbfa] px-2 py-2">Posiciones: <strong className="text-[#07130f]">{summary.lineText}</strong></p>
                       <p className="m-0 rounded border border-[#d7e6df] bg-[#f8fbfa] px-2 py-2">Cartas: <strong className="text-[#07130f]">{summary.tierText}</strong></p>
-                      <p className="m-0 rounded border border-[#d7e6df] bg-[#f8fbfa] px-2 py-2 sm:col-span-2">Lentos {summary.lowRhythm} / Irregulares {summary.irregular}</p>
+                      <p className="m-0 rounded border border-[#d7e6df] bg-[#f8fbfa] px-2 py-2 sm:col-span-2">Lentos {summary.pace.slow} / Irregulares {summary.irregular}</p>
                     </div>
                     <TeamRadar stats={summary.statValues} title={`Radar ${summary.name}`} />
                     <div className="grid gap-2 lg:grid-cols-[minmax(0,1fr)_minmax(210px,.8fr)]">
@@ -8221,6 +8276,18 @@ export function SorteoLegacyPageIsland({ root }) {
         </main>
       </div>
 
+      <CompactDrawDialog open={Boolean(manualTeamsText)} onClose={() => setManualTeamsText('')} title="Copiar equipos" className="gf-copy-teams">
+        <label className="grid gap-2 text-sm">
+          El navegador bloqueó la copia automática. Seleccioná el texto y usá Copiar o Ctrl+C.
+          <textarea className={inputClass} readOnly rows={10} style={{ minHeight: 'min(40vh, 16rem)' }}
+            value={manualTeamsText} onFocus={event => event.target.select()} />
+        </label>
+        <button type="button" className={secondaryButtonClass} onClick={event => {
+          const field = event.currentTarget.closest('dialog').querySelector('textarea');
+          field.focus();
+          field.select();
+        }}>Seleccionar todo</button>
+      </CompactDrawDialog>
       <CompactDrawDialog open={postulationOpen} onClose={() => { if (!postulating) setPostulationOpen(false); }} title="Postular mi formación">
         <p>Elegí tu nombre del padrón. Podés enviar una propuesta por fecha y reemplazarla hasta que el administrador abra la votación. Los votantes no verán quién la propuso.</p>
         <CommunityPlayerPicker players={payload.communityPlayers || []} value={postulationAuthor} onChange={setPostulationAuthor} disabled={postulating} label="Nombre del postulante" />

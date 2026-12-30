@@ -1,0 +1,93 @@
+﻿/* Shared headers for public pages and management screens.
+   Keep forms, status messages, tabs and match controls independent. */
+@layer night-sections {
+  body:is(.page-seguimiento-en-vivo,.page-crear-propuesta,
+    :has(.proposal-page,.community-page,.crear-partido-hero,.finish-page-header,
+      .profile-page-head,.live-page-header,.valuation-header-panel,
+      [data-react-island="login_page"],[data-react-island="personas_page"],
+      [data-react-island="usuarios_page"],[data-react-island="directivos_page"],
+      [data-react-island="config_page"],[data-react-island="backup_page"],
+      [data-react-island="junta_votaciones_page"])) {
+    --section-ink: #f3f9ed;
+    --section-accent: #cbff68;
+    --section-line: #34584e;
+    &, & .app-shell, & main.content, & .proposal-page, & .community-page {
+      background: #061d19 !important;
+      border-color: transparent !important;
+      box-shadow: none !important;
+    }
+    & .app-shell > header { background: #05231c !important; }
+
+    & :is(.proposal-page-head,.community-status,.crear-partido-hero,.finish-page-header,
+      .profile-page-head,.live-page-header,.valuation-header-panel),
+    & [data-react-island] :is(section,header):has(> h1, > div > h1):not(:has(form)),
+    &:is(.page-seguimiento-en-vivo,.page-crear-propuesta) main > .card:has(> h1) {
+      background: linear-gradient(90deg,#082a22 10%,#082a22a6),url(night-pitch.svg) right center / 420px auto no-repeat,#082a22 !important;
+      border: 1px solid var(--section-line) !important;
+      border-radius: 12px !important;
+      box-shadow: none !important;
+      padding: clamp(14px,2vw,24px) !important;
+      & h1 {
+        font: clamp(30px,3vw,44px)/1.05 NightBarlow,sans-serif !important;
+        text-transform: uppercase !important;
+        overflow-wrap: anywhere;
+        letter-spacing: .01em !important;
+      }
+      & :is(h1,h2,p,.proposal-back), & > div > label > span {
+        color: var(--section-ink) !important;
+        -webkit-text-fill-color: currentColor !important;
+      }
+    }
+    & .proposal-page > :is(h1,p), & .community-page > p,
+    & .community-dates .card :is(strong,span,p),
+    & [aria-labelledby="next-match-roster"] :is(h2,p,li strong,li span) {
+      color: var(--section-ink) !important;
+      -webkit-text-fill-color: currentColor !important;
+    }
+    & .community-dates .card, & [aria-labelledby="next-match-roster"] {
+      background: #0b2a23 !important;
+      border-color: var(--section-line) !important;
+    }
+    & .next-match-roster-list li {
+      background: #143c31 !important;
+      border-color: var(--section-line) !important;
+    }
+    & .next-match-roster-list li span { color: var(--section-accent) !important; }
+    & .proposal-page > .btn-primary, & .community-empty .btn-primary {
+      background: var(--section-accent) !important;
+      color: #061d19 !important;
+      -webkit-text-fill-color: currentColor !important;
+    }
+    & .community-empty p { margin-bottom: 12px !important; }
+    & nav[aria-label="Filtrar cuentas"] { background: #f3f9ed !important; border-radius: 8px; }
+  }
+}
+@layer night-sections {
+  .valuation-header-panel label[for="directivo_id"],
+  .proposal-page :is(.proposal-action-bar p,.proposal-rules summary,.proposal-rules p,
+    .proposal-schedule dt,.proposal-schedule dd,[data-proposal-countdown]) {
+    color: #f3f9ed !important;
+    -webkit-text-fill-color: currentColor !important;
+  }
+  .proposal-page :is(.proposal-rules,.proposal-schedule > div,.proposal-action-bar) {
+    background: #0b2a23 !important;
+    border-color: #34584e !important;
+    padding: 12px !important;
+    border-radius: 10px !important;
+  }
+  .proposal-page .proposal-action-bar .proposal-state { color: #cbff68 !important; }
+  .proposal-page > :is(.btn-primary,p,.proposal-action-bar,section) { margin-bottom: 14px !important; }
+  .proposal-page .next-match-roster-list { margin-block: 12px !important; }
+  .proposal-page > form, .community-page > .community-identity {
+    background: #f3f9ed !important;
+    border-radius: 10px;
+    padding: 12px;
+  }
+  @media (max-width: 640px) {
+    .valuation-progress .valuation-progress-grid {
+      margin-inline: 0 !important;
+      padding-inline: 0 !important;
+    }
+    .valuation-progress-grid .valuation-progress-card { flex-basis: calc(50% - 4px) !important; }
+  }
+}

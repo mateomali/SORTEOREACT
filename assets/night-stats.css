@@ -1,0 +1,73 @@
+﻿@layer night-stats {
+  body:has(#stats-jugadores) {
+    --stats-line: #34584e;
+    --stats-ink: #f3f9ed;
+    --stats-accent: #cbff68;
+    &, & .app-shell, & main.content { background: #061d19 !important; }
+    & .app-shell > header { background: #05231c !important; }
+    & .page-head {
+      background: linear-gradient(90deg,#082a22 10%,#082a2288),url(night-pitch.svg) right center / 420px auto no-repeat,#082a22 !important;
+      padding: clamp(14px,2vw,26px) !important;
+      border: 1px solid var(--stats-line) !important;
+      border-radius: 12px !important;
+      margin-bottom: 14px !important;
+    }
+    & .page-head h1 {
+      font: clamp(34px,3vw,46px)/1.05 NightBarlow,sans-serif !important;
+      text-transform: uppercase !important;
+      letter-spacing: .01em !important;
+    }
+    & .page-head :is(h1,p,span), & .stats-player-search-panel label,
+    & :is(.stats-section,.stats-filter-hub,#stats-premios details) > summary,
+    & :is(.stats-section,.stats-filter-hub,#stats-premios details) > summary :is(span,small,strong) {
+      color: var(--stats-ink) !important;
+      -webkit-text-fill-color: currentColor !important;
+    }
+    & .stats-head-summary span { color: var(--stats-accent) !important; }
+    & .stats-player-search-panel, & .stats-section, & .stats-filter-hub,
+    & :is(.stats-section,.stats-filter-hub,#stats-premios details) > summary {
+      background: #0b2a23 !important;
+      border-color: var(--stats-line) !important;
+      box-shadow: none !important;
+    }
+    & .stats-section > summary::after, & .stats-filter-hub-icon,
+    & .stats-filter-hub-summary::after {
+      background-color: var(--stats-accent) !important;
+      color: #061d19 !important;
+      -webkit-text-fill-color: currentColor !important;
+    }
+    & .stats-player-search-panel input, & .stats-section > summary small {
+      background: #143c31 !important;
+      border-color: #497564 !important;
+      color: var(--stats-ink) !important;
+      -webkit-text-fill-color: currentColor !important;
+    }
+    & .stats-player-search-panel input::placeholder {
+      color: #c1dbd0 !important;
+      -webkit-text-fill-color: currentColor !important;
+    }
+    & .stats-filter-hub-body, & .stats-section > .table-wrap { background: white !important; }
+    & .stats-compact-grid-head, & .stats-player-grid-head, & .stats-mobile-sort-bar {
+      background: #143c31 !important;
+    }
+    & .stats-compact-grid-head > span {
+      color: var(--stats-ink) !important;
+      -webkit-text-fill-color: currentColor !important;
+    }
+  }
+}
+@layer night-stats {
+  body:has(#stats-jugadores) {
+    & .stats-filter-hub-summary .stats-filter-hub-icon::before,
+    & .stats-filter-hub-summary .stats-filter-hub-icon::after,
+    & #stats-premios details > summary span[aria-hidden] {
+      color: #061d19 !important;
+      -webkit-text-fill-color: #061d19 !important;
+    }
+    & #stats-premios details > summary span[aria-hidden] { background: var(--stats-accent) !important; }
+    @media (max-width: 480px) {
+      & .stats-head-summary { display: grid !important; grid-template-columns: repeat(2,minmax(0,1fr)); }
+      & .stats-head-summary span { padding: 4px !important; border: 0 !important; }
+    }
+  }
+}

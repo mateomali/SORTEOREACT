@@ -1,0 +1,112 @@
+﻿/* Keep modal and credential layouts independent of the directory. */
+@layer night-players {
+  body:has(.players-directory) {
+    --roster-line: #34584e;
+    --roster-lime: #cbff68;
+    background: #061d19 !important;
+
+    & .app-shell, & main.content, & .players-directory, & .directory-main-panel,
+    & .players-directory-toolbar, & .directory-filters {
+      background: #061d19 !important;
+    }
+    & .app-shell > header { background: #05231c !important; }
+    & .players-directory-header {
+      background: linear-gradient(90deg,#082a22 8%,#082a2277 75%),url(night-pitch.svg) right center / 420px auto no-repeat,#082a22 !important;
+      padding: clamp(14px,2vw,26px) !important;
+      border: 1px solid var(--roster-line) !important;
+      border-radius: 12px !important;
+    }
+    & .players-directory-header h1, & .players-directory-list-heading h2 {
+      font: clamp(35px,3vw,46px)/1.05 NightBarlow,sans-serif !important;
+      text-transform: uppercase !important;
+      letter-spacing: .01em !important;
+      color: #f3f9ed !important;
+    }
+    & .players-directory-list-heading h2 { font-size: 25px !important; }
+    & .players-directory-summary article { background: transparent !important; }
+    & .players-directory-summary article:last-child strong,
+    & .directory-rating:first-child, & .directory-rating:first-child strong {
+      color: var(--roster-lime) !important;
+    }
+    & .players-directory [role=tablist], & .players-directory-mobile > article,
+    & .players-directory-table, & .players-directory-table tr,
+    & .directory-category-ranking {
+      background: #0b2a23 !important;
+      border-color: var(--roster-line) !important;
+    }
+    & .players-directory-table tbody tr:hover, & .players-directory-table thead tr,
+    & .players-directory-search input, & .directory-sort select, & .directory-avatar {
+      background-color: #143c31 !important;
+      border-color: var(--roster-line) !important;
+    }
+    & .players-directory [role=tab][aria-selected=true],
+    & .directory-position-tabs button[aria-pressed=true] {
+      background: #193e30 !important;
+      color: var(--roster-lime) !important;
+      border-bottom-color: var(--roster-lime) !important;
+    }
+    & .directory-open, & .players-directory-search button {
+      background: var(--roster-lime) !important;
+      border-color: var(--roster-lime) !important;
+      color: #082a22 !important;
+    }
+    & .directory-open:hover, & .players-directory-search button:hover {
+      background: #e1ffa9 !important;
+    }
+  }
+}
+@media (max-width: 359px) {
+  @layer night-players {
+    .players-directory .directory-position-tabs {
+      display: grid !important;
+      grid-template-columns: 1.25fr repeat(5,1fr) !important;
+      gap: 0 !important;
+    }
+    .players-directory .directory-position-tabs button {
+      padding-inline: 2px !important;
+      min-width: 0 !important;
+    }
+  }
+}
+
+@layer night-players {
+  #directory-panel-awards .directory-category-ranking {
+    & thead, & thead tr, & th {
+      background: #193e30 !important;
+      color: #cbff68 !important;
+      -webkit-text-fill-color: currentColor !important;
+    }
+    & tbody td {
+      background: #0b2a23 !important;
+      color: #f3f9ed !important;
+      border-color: #34584e !important;
+    }
+    & tbody.directory-ranking-place-1 td { background: #143c31 !important; }
+    & :is(.directory-award-player-link,summary) { color: #cbff68 !important; }
+    & :is(td,th) { overflow-wrap: anywhere; }
+  }
+}
+@layer night-players {
+  dialog.player-award-history {
+    background: #0b2a23 !important;
+    & :is(th,td) {
+      background: #0b2a23 !important;
+      color: #f3f9ed !important;
+      -webkit-text-fill-color: currentColor !important;
+      border-color: #34584e !important;
+      overflow-wrap: anywhere;
+    }
+    & tr:nth-child(even) td { background: #143c31 !important; }
+    & th { background: #193e30 !important; color: #cbff68 !important; }
+  }
+}
+@layer night-players {
+  @media (max-width: 420px) {
+    dialog.player-award-history {
+      padding: 12px !important;
+      & :is(td,th) { padding-inline: 4px !important; }
+      & th { font-size: 10px !important; overflow-wrap: normal; }
+      & :is(th,td):last-child { white-space: nowrap; text-align: center; }
+    }
+  }
+}

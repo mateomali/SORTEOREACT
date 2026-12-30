@@ -1,0 +1,98 @@
+﻿@layer night-dates {
+  body:is(.page-historial, :has(.encounter-task-filters)) {
+    --dates-line: #34584e;
+    --dates-accent: #cbff68;
+    --dates-ink: #f3f9ed;
+    &, & .app-shell, & main.content, & .home-layout, & .match-history:not(.match-detail),
+    & .match-list, & [data-react-island="encuentros_page"] > section {
+      background: #061d19 !important;
+      border-color: transparent !important;
+      box-shadow: none !important;
+    }
+    & .app-shell > header { background: #05231c !important; }
+    & .page-head, & [data-react-island="encuentros_page"] > section > header {
+      background: linear-gradient(90deg,#082a22 10%,#082a2277),url(night-pitch.svg) right center / 420px auto no-repeat,#082a22 !important;
+      padding: clamp(14px,2vw,26px) !important;
+      border: 1px solid var(--dates-line) !important;
+      border-radius: 12px !important;
+    }
+    & .page-head h1, & [data-react-island="encuentros_page"] header h1,
+    & .match-history > h3, & [aria-label="Historial de fechas"] > h2 {
+      font: clamp(31px,3vw,46px)/1.05 NightBarlow,sans-serif !important;
+      text-transform: uppercase !important;
+      letter-spacing: .01em !important;
+      color: var(--dates-ink) !important;
+    }
+    & .match-history > h3, & [aria-label="Historial de fechas"] > h2 {
+      font-size: 25px !important;
+    }
+    & .page-head p, & [data-react-island="encuentros_page"] header p,
+    & .history-match-info small, & .history-search-empty, & .scoreboard-vs {
+      color: #c1dbd0 !important;
+    }
+    & .history-search, & .history-match-accordion, & .history-match-summary,
+    & .encounter-task-filters {
+      background: #0b2a23 !important;
+      border-color: var(--dates-line) !important;
+      color: var(--dates-ink) !important;
+      box-shadow: none !important;
+    }
+    & :is(.history-search,.encounter-task-filters) :is(label,span),
+    & .history-match-info > strong {
+      color: var(--dates-ink) !important;
+    }
+    & :is(.history-search,.encounter-task-filters) :is(input,select),
+    & .history-date-tile {
+      background-color: #143c31 !important;
+      border-color: #497564 !important;
+      color: var(--dates-ink) !important;
+      color-scheme: dark;
+    }
+    & :is(.history-search,.encounter-task-filters) input::placeholder { color: #bdd4ca !important; }
+    & .history-date-tile :is(b,span) { color: var(--dates-accent) !important; }
+    & .history-match-toggle, & .history-match-toggle span, & .history-clear-filters,
+    & [aria-label="Resumen de fechas"] button[aria-pressed=true] {
+      background-color: var(--dates-accent) !important;
+      border-color: var(--dates-accent) !important;
+      color: #082a22 !important;
+    }
+    & .history-match-accordion:is([open],:hover,:focus-within) { border-color: var(--dates-accent) !important; }
+    & .history-match-body { background: #fff !important; color: #07130f !important; }
+  }
+}
+@layer night-dates {
+  body.page-historial {
+    & .page-head *, & .match-history > h3, & .history-search *, & .history-search,
+    & .history-search-empty, & .history-match-info > :is(strong,small),
+    & .history-date-tile *, & .history-match-toggle *, & .history-match-summary :is(.scoreboard-vs,.scoreboard-score) {
+      -webkit-text-fill-color: currentColor !important;
+    }
+    & .history-match-summary .scoreboard-score {
+      color: #cbff68 !important;
+      background: #143c31 !important;
+      border-color: #497564 !important;
+    }
+  }
+}
+@layer night-dates {
+  [data-react-island="encuentros_page"]:has(.encounter-task-filters) {
+    & .encounter-task-filters h2 {
+      font: 24px/1.1 NightBarlow,sans-serif !important;
+      text-transform: uppercase !important;
+      color: #f3f9ed !important;
+    }
+    & [aria-label="Resumen de fechas"] button[aria-pressed=false] {
+      background: #0b2a23 !important;
+    }
+    & [aria-label="Resumen de fechas"] button[aria-pressed=false] > * {
+      color: #f3f9ed !important;
+    }
+    & [aria-label="Resumen de fechas"] button:hover {
+      border-color: #cbff68 !important;
+    }
+    & :is(header,.encounter-task-filters,[aria-label="Resumen de fechas"]) *,
+    & [aria-label="Historial de fechas"] > h2 {
+      -webkit-text-fill-color: currentColor !important;
+    }
+  }
+}

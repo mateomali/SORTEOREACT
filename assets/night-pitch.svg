@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 825 411">
+<defs>
+<pattern id="grass" patternUnits="userSpaceOnUse" width="110" height="340"><rect width="55" height="340" fill="#bbff94" opacity=".065"/></pattern>
+<filter id="light" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="6"/></filter>
+<g id="lines" fill="none" stroke="#bdfca2" stroke-width="2"><rect width="550" height="330"/><path d="M275 0V330M0 65H90V265H0M550 65H460V265H550M0 120H32V210H0M550 120H518V210H550M90 124Q136 165 90 206M460 124Q414 165 460 206M0 141H-14V189H0M550 141H564V189H550"/><circle cx="275" cy="165" r="53"/><g fill="#daffbf"><circle cx="275" cy="165" r="3"/><circle cx="65" cy="165" r="2"/><circle cx="485" cy="165" r="2"/></g></g>
+<g id="player"><circle r="20" fill="#baff47" opacity=".6" filter="url(#light)"/><circle r="10" fill="#ceff63" stroke="#eeffd0" stroke-width="2"/></g>
+</defs>
+<g transform="matrix(1.09 -.22 .52 .88 31 119)">
+<rect x="-65" y="-55" width="680" height="440" rx="44" fill="none" stroke="#a1ffae" stroke-width="29" opacity=".13" stroke-dasharray="2 5"/>
+<rect x="-25" y="-25" width="600" height="380" fill="#227248" opacity=".42"/><rect width="550" height="330" fill="url(#grass)"/>
+<use href="#lines" filter="url(#light)"/><use href="#lines" opacity=".76"/>
+<g stroke="#d7ff86" fill="none" stroke-width="3"><path stroke-dasharray="8 7" d="M145 228Q206 151 286 113T437 169M127 80Q177 35 239 49"/><path d="M418 159 438 171 440 148M222 34 241 49 219 58"/></g>
+<use href="#player" x="145" y="228"/><use href="#player" x="127" y="80"/><use href="#player" x="286" y="113"/><use href="#player" x="358" y="244"/><use href="#player" x="57" y="165"/>
+<path stroke="#e0ffed" stroke-width="5" stroke-linecap="round" d="M202 187l16 16m0-16-16 16M368 76l16 16m0-16-16 16M398 190l16 16m0-16-16 16M287 261l16 16m0-16-16 16"/>
+</g></svg>

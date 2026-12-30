@@ -463,7 +463,7 @@ function render_public_final_standings(array $match, array $teams, array $teamLa
       <?php if ($winner): ?>
         <div class="public-final-winner" data-public-final-winner>
           <span aria-hidden="true">&#127942;</span>
-          <div><span>Ganador de la fecha</span><strong><?= render_team_label($teamLabels[(int) $winner['team_number']] ?? ('Equipo ' . $winner['team_number'])) ?></strong></div>
+          <div><span>Ganador de la fecha</span><strong><?= render_team_label($teamLabels[(int) $winner['team_number']] ?? ('Equipo ' . $winner['team_number']), includeColor: true) ?></strong></div>
           <strong><?= (int) $winner['points'] ?> pts</strong>
         </div>
       <?php endif; ?>
@@ -474,7 +474,7 @@ function render_public_final_standings(array $match, array $teams, array $teamLa
           <tbody>
             <?php foreach (array_values($summary['table']) as $position => $row): ?>
               <tr<?= $winner && $row['team_number'] === $winner['team_number'] ? ' class="is-date-winner"' : '' ?>>
-                <td><?= $position + 1 ?></td><th scope="row"><?= render_team_label($teamLabels[(int) $row['team_number']] ?? ('Equipo ' . $row['team_number'])) ?></th>
+                <td><?= $position + 1 ?></td><th scope="row"><?= render_team_label($teamLabels[(int) $row['team_number']] ?? ('Equipo ' . $row['team_number']), includeColor: true) ?></th>
                 <?php foreach (['points', 'played', 'won', 'drawn', 'lost', 'gf', 'ga', 'gd'] as $field): ?><td><?= (int) $row[$field] ?></td><?php endforeach; ?>
               </tr>
             <?php endforeach; ?>
@@ -547,7 +547,7 @@ function team_heart_color(string $color): string
     };
 }
 
-function render_team_label(string $label, ?int $goals = null): string
+function render_team_label(string $label, ?int $goals = null, bool $includeColor = false): string
 {
     $color = team_color_from_label($label);
     $score = $goals !== null ? ' (' . (int) $goals . ')' : '';
@@ -558,6 +558,9 @@ function render_team_label(string $label, ?int $goals = null): string
     $name = trim((string) preg_replace('/\s*\([^)]+\)\s*$/', '', $label));
     if ($name === '') {
         $name = 'Equipo';
+    }
+    if ($includeColor) {
+        $name .= ' ' . mb_strtolower($color, 'UTF-8');
     }
     $heartColor = team_heart_color($color);
     return '<span class="team-label-with-heart" title="' . h($label) . '">' .
@@ -1266,7 +1269,7 @@ community_home_controls();
 <section class="page-head <?= $showHistoryPage ? "" : "home-dashboard-head" ?>">
   <div>
     <h1><?= $showHistoryPage ? 'Historial de fechas' : 'Inicio' ?></h1>
-    <p class="small-muted"><?= $showHistoryPage ? 'Consulta fechas por dia, capitan o resultado.' : 'GOODFELLAS · ' . h((string) ($_SESSION['player_name'] ?? $_SESSION['username'] ?? 'Fútbol entre amigos')) ?></p>
+    <p class="small-muted"><?= $showHistoryPage ? 'Buscá por día, capitán o resultado.' : 'GOODFELLAS · ' . h((string) ($_SESSION['player_name'] ?? $_SESSION['username'] ?? 'Fútbol entre amigos')) ?></p>
   </div>
   <div class="home-page-actions">
     <?php if (!$showHistoryPage): ?>
